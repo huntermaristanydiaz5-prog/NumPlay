@@ -1,3 +1,4 @@
+#include <stdint.h>
 /* 7zTypes.h -- Basic types
 2017-07-17 : Igor Pavlov : Public domain */
 
@@ -71,8 +72,8 @@ typedef unsigned short UInt16;
 typedef long Int32;
 typedef unsigned long UInt32;
 #else
-typedef int Int32;
-typedef unsigned int UInt32;
+typedef int32_t Int32;
+typedef uint32_t UInt32;
 #endif
 
 #ifdef _SZ_NO_INT_64
