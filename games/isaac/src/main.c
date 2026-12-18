@@ -12,7 +12,13 @@
 const char eadk_app_name[] __attribute__((section(".rodata.eadk_app_name"))) = "Isaac";
 const uint32_t eadk_api_level __attribute__((section(".rodata.eadk_api_level"))) = 0;
 #endif
+#ifdef __TICE__
+#include <ti/screen.h>
+#include <keypadc.h>
+extern bool isaac_assets_init(void);
+#else
 extern const uint8_t is_data[];
+#endif
 
 uint32_t perf_frames __attribute__((used));   /* read by tools/emu.py */
 uint32_t perf_updates __attribute__((used));
@@ -21,7 +27,17 @@ int main(void) {
   static uint16_t band[SCREEN_W * GFX_BAND];   /* (here: on the stack, out of the RAM apps get) */
   gfx_set_band_memory(band);
   plat_begin();
+#ifdef __TICE__
+  if(!isaac_assets_init()) {
+    plat_end();
+    os_ClrHomeFull();
+    os_PutStrFull("Archive IS* assets");
+    while(!os_GetCSC()) {}
+    return 1;
+  }
+#else
   is_bin = is_data;
+#endif
   g_rng ^= plat_millis() * 2654435761u;
   game_init();
   uint32_t next = plat_millis() * 3;   /* in thirds of a millisecond: 100 a frame, the game's 30 a second */
