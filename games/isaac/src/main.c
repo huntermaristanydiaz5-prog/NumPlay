@@ -32,7 +32,7 @@ int main(void) {
     plat_end();
     os_ClrHomeFull();
     os_PutStrFull("Archive IS* assets");
-    while(!os_GetCSC()) {}
+    while (!kb_AnyKey()) kb_Scan();
     return 1;
   }
 #else
