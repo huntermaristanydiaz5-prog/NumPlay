@@ -88,6 +88,7 @@ PORT_ASM = src/data.S
 PORT_DATA = $(if $(filter casio-cg,$(TARGET)),build/casio-cg/data_be.bin,src/data.bin)
 PORT_DEPS = $(filter build/%,$(PORT_DATA))
 PORT_FLAGS = -DEPSILON_XL=1 -DDATA_BIN='"$(PORT_DATA)"'
+PORT_CE_FLAGS += -fno-inline-functions
 include ../../platform/port.mk
 build/casio-cg/data_be.bin: src/data.bin tools/bigendian.py
 	@mkdir -p $(@D)
