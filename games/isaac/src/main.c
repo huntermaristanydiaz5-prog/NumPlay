@@ -18,7 +18,7 @@ uint32_t perf_frames __attribute__((used));   /* read by tools/emu.py */
 uint32_t perf_updates __attribute__((used));
 
 int main(void) {
-  uint16_t band[SCREEN_W * GFX_BAND];   /* (here: on the stack, out of the RAM apps get) */
+  static uint16_t band[SCREEN_W * GFX_BAND];   /* (here: on the stack, out of the RAM apps get) */
   gfx_set_band_memory(band);
   plat_begin();
   is_bin = is_data;
