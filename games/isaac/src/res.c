@@ -4,6 +4,45 @@
 const uint8_t *is_bin;
 
 static uint32_t rd32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+#ifdef __TICE__
+#include <fileioc.h>
+#include <string.h>
+static const uint8_t *index_data, *chunks[32];
+static unsigned chunk_size[32], index_size, chunk_count;
+static const uint8_t *archive_ptr(const char *name, unsigned *size) {
+  uint8_t h=ti_Open(name,"r");
+  if (!h) return 0;
+  const uint8_t *p=ti_IsArchived(h)?ti_GetDataPtr(h):0;
+  *size=ti_GetSize(h);
+  ti_Close(h);
+  return p;
+}
+bool isaac_assets_init(void) {
+  index_data=archive_ptr("ISINDEX",&index_size);
+  if (!index_data || index_size<48 || memcmp(index_data,"ISC1",4)) return false;
+  uint32_t n=rd32(index_data+4);
+  if (!n || n>32) return false;
+  chunk_count=n;
+  for(unsigned i=0;i<chunk_count;i++){
+    char name[]="ISD00";
+    name[3]='0'+i/10; name[4]='0'+i%10;
+    chunks[i]=archive_ptr(name,&chunk_size[i]);
+    if(!chunks[i]) return false;
+  }
+  for(unsigned s=0;s<5;s++){
+    uint32_t count=rd32(index_data+8+8*s), off=rd32(index_data+12+8*s);
+    if(off>index_size || count>(index_size-off)/4) return false;
+  }
+  return true;
+}
+static uint32_t count(int s){return rd32(index_data+8+8*s);}
+static const uint8_t *entry(int s,uint32_t i){
+  if(i>=count(s))return 0;
+  uint32_t loc=rd32(index_data+rd32(index_data+12+8*s)+4*i);
+  unsigned chunk=loc>>16, off=loc&65535;
+  return chunk<chunk_count && off<chunk_size[chunk]?chunks[chunk]+off:0;
+}
+#else
 static const uint8_t *section(int s) { return is_bin + rd32(is_bin + 8 + 4 * s); }
 /* entry i of a section that is a table: its count, then each entry's offset from the section's start */
 static const uint8_t *entry(int s, uint32_t i) {
@@ -12,17 +51,24 @@ static const uint8_t *entry(int s, uint32_t i) {
   return t + rd32(t + 4 + 4 * i);
 }
 
+#endif
+static const uint16_t *sprite_record(int spr) {
+#ifdef __TICE__
+  return (const uint16_t *)entry(SEC_SPRITES,(uint32_t)spr);
+#else
+  const uint8_t *t=section(SEC_SPRITES);
+  return (uint32_t)spr<rd32(t)?(const uint16_t *)(t+4+4*spr):0;
+#endif
+}
 int sprite_frames(int spr) {
-  const uint8_t *t = section(SEC_SPRITES);
-  if ((uint32_t)spr >= rd32(t)) return 0;
-  const uint16_t *s = (const uint16_t *)(t + 4 + 4 * spr);
+  const uint16_t *s = sprite_record(spr);
+  if (!s) return 0;
   return s[1];
 }
 
 bool frame_get(int spr, int i, Frame *f) {
-  const uint8_t *t = section(SEC_SPRITES);
-  if ((uint32_t)spr >= rd32(t)) return false;
-  const uint16_t *s = (const uint16_t *)(t + 4 + 4 * spr);
+  const uint16_t *s = sprite_record(spr);
+  if (!s) return false;
   if (!s[1]) return false;
   if (i < 0 || i >= s[1]) i = ((i % s[1]) + s[1]) % s[1];
   const uint8_t *p = entry(SEC_FRAMES, s[0] + (uint32_t)i);
@@ -64,8 +110,18 @@ bool glyph_get(int font, int c, Glyph *g) {
   return true;
 }
 
-int room_count(void) { return (int)rd32(section(SEC_ROOMS)); }
+int room_count(void) {
+#ifdef __TICE__
+  return (int)count(SEC_ROOMS);
+#else
+  return (int)rd32(section(SEC_ROOMS));
+#endif
+}
 const RoomTemplate *room_get(int i) {
   if (i < 0 || i >= room_count()) return 0;
+#ifdef __TICE__
+  return (const RoomTemplate *)entry(SEC_ROOMS,(uint32_t)i);
+#else
   return (const RoomTemplate *)(section(SEC_ROOMS) + 4 + sizeof(RoomTemplate) * (uint32_t)i);
+#endif
 }
