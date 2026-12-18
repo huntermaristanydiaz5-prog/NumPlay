@@ -19,7 +19,12 @@ static inline uint16_t rgb565(uint32_t rgb) {   /* 0xRRGGBB */
 
 enum { GFX_FLIPX = 1, GFX_FLIPY = 2 };
 
-#define GFX_BAND 16           /* screen rows rasterised at a time */
+#ifdef __TICE__
+#define GFX_BAND 4
+#else
+#define GFX_BAND 16
+#endif
+//           /* screen rows rasterised at a time */
 #define GFX_MAX_ITEMS 560     /* commands in a frame (more are dropped) */
 #define GFX_TEXT_POOL 2048    /* bytes of text in a frame */
 
