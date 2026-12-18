@@ -86,7 +86,7 @@ const uint8_t *blk_get(int id) {
   In *b = &in[k];
   b->id = (uint16_t)id, b->used = frame_no;
   where[id] = (uint8_t)k;
-  SizeT out = size, src = next ? next - off : 1u << 30;
+  SizeT out = size, src = next ? next - off : (SizeT)~(SizeT)0;
   ELzmaStatus st;
   LzmaDecode(arena + b->off, &out, s + off, &src, s + 4, LZMA_PROPS_SIZE, LZMA_FINISH_ANY, &st, &alloc);
   blk_unpacked++, unpacked_now++;
