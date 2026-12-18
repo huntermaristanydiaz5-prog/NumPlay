@@ -30,10 +30,39 @@ uint32_t rng_next(uint32_t *s) {
 int rnd(int n) { return n > 0 ? (int)(rng_next(&g_rng) % (uint32_t)n) : 0; }
 float rndf(void) { return (rng_next(&g_rng) >> 8) * (1.0f / 16777216.0f); }
 bool chance(float p) { return rndf() < p; }
+#ifdef __TICE__
+/* Small bounded approximations for the game's motion math. */
+float fsqrt(float v) {
+  if (!(v > 0)) return 0;
+  union { float f; uint32_t u; } x={v};
+  x.u=(x.u>>1)+0x1fc00000UL;
+  float a=x.f;
+  for(int i=0;i<3;i++) a=0.5f*(a+v/a);
+  return a;
+}
+float fsin(float a) {
+  const float pi=3.14159265f, tau=6.28318531f;
+  while(a>pi) a-=tau;
+  while(a<-pi) a+=tau;
+  float y=1.27323954f*a-0.405284735f*a*absf(a);
+  return y+0.225f*(y*absf(y)-y);
+}
+float fcos(float a) { return fsin(a+1.57079633f); }
+float fatan2(float y,float x) {
+  float ax=absf(x), ay=absf(y);
+  if(ax==0 && ay==0) return 0;
+  float t=ax>=ay?ay/ax:ax/ay;
+  float a=t*(0.78539816f+0.273f*(1-t));
+  if(ay>ax) a=1.57079633f-a;
+  if(x<0) a=3.14159265f-a;
+  return y<0?-a:a;
+}
+#else
 float fsqrt(float v) { return v > 0 ? __builtin_sqrtf(v) : 0; }
 float fatan2(float y, float x) { return atan2f(y, x); }
 float fsin(float a) { return sinf(a); }
 float fcos(float a) { return cosf(a); }
+#endif
 float dist2(float ax, float ay, float bx, float by) { return (ax - bx) * (ax - bx) + (ay - by) * (ay - by); }
 
 /* ---------------------------------------------------------------- a run */
