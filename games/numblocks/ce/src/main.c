@@ -25,6 +25,35 @@ void xp_add(int n) {
 static bool in_game;
 static uint32_t last_ms, tick_acc, ticks_since_save;
 static int look_held;
+static uint32_t pending_pressed, fps_start;
+static unsigned fps_frames, fps_tenths;
+
+/* Count actual newly rendered 3D frames, not empty iterations of the main loop. */
+static void fps_reset(void) {
+  fps_start = plat_ms();
+  fps_frames = fps_tenths = 0;
+}
+static void fps_overlay(void) {
+  char label[] = "FPS 00.0";
+  label[4] = fps_tenths >= 100 ? (char)('0' + fps_tenths / 100) : ' ';
+  label[5] = (char)('0' + fps_tenths / 10 % 10);
+  label[7] = (char)('0' + fps_tenths % 10);
+  canvas_screen();
+  fill(2, 2, 60, 12, C_BLACK);
+  text_plain(5, 4, label, C_WHITE);
+}
+
+/* Archive garbage collection can erase the spare video RAM holding the world. */
+static void restore_world(void) {
+#ifdef __ez80__
+  extern bool vram_lost;
+  if (!vram_lost) return;
+  vram_lost = false;
+  world_center(FXI(pl.x), FXI(pl.y) + 1, FXI(pl.z), true);
+  render_sky_palette();
+  gui_redraw();
+#endif
+}
 
 #define TITLE_SEED 20151008u   /* the title's world */
 
@@ -90,9 +119,13 @@ static void start_game(void) {
   gui = GUI_NONE;
   render_sky_palette();
   last_ms = plat_ms(), tick_acc = 0, ticks_since_save = 0;
+  pending_pressed = 0;
+  fps_reset();
+  restore_world();
   if (!controls_seen) {
     controls_seen = true;
     options_save();
+    restore_world();
     render_frame();
     compose(false, false);
     gui_open(GUI_CONTROLS);
@@ -153,6 +186,7 @@ static void look(uint32_t keys, uint32_t dt) {
     return;
   }
   look_held += (int)dt;
+  if (look_held > 600) look_held = 600;
   int deg = 60 + (look_held > 600 ? 120 : look_held * 120 / 600);   /* degrees a second */
   int32_t step = (int32_t)deg * 182 * (int32_t)dt / 1000;
   pl.yaw = (uint16_t)(pl.yaw + dx * step);
@@ -166,16 +200,30 @@ static void play(uint32_t keys, uint32_t pressed) {
   uint32_t now = plat_ms(), dt = now - last_ms;
   last_ms = now;
   if (dt > 500) dt = 500;   /* (the game's 20 ticks a second kept down to 2 pictures a second) */
-  if (gui == GUI_NONE) look(keys, dt);
+  restore_world();
+  if (gui == GUI_NONE) {
+    pending_pressed |= pressed;
+    look(keys, dt);
+  } else {
+    pending_pressed = 0;
+    fps_reset();
+  }
   tick_acc += dt;
   int n = 0;
   while (tick_acc >= 50 && n < 10) {
     tick_acc -= 50, n++;
-    if (gui == GUI_NONE) player_tick(keys, n == 1 ? pressed : 0);
+    if (gui == GUI_NONE) {
+      player_tick(keys | pending_pressed, pending_pressed);
+      pending_pressed = 0;
+    }
     gui_tick();
     world_time++;
     if (!(world_time & 63)) render_sky_palette();
-    if (++ticks_since_save >= 20 * 60 * 5) ticks_since_save = 0, save_world();
+    if (++ticks_since_save >= 20 * 60 * 5) {
+      ticks_since_save = 0;
+      save_world();
+      restore_world();
+    }
   }
   if (tick_acc > 200) tick_acc = 0;
   world_center(FXI(pl.x), FXI(pl.y) + 1, FXI(pl.z), false);
@@ -183,16 +231,29 @@ static void play(uint32_t keys, uint32_t pressed) {
   for (int k = 0; world_busy() && (!k || world_behind()); k++) world_step(), plat_poll();
   if (gui == GUI_NONE) {
     if (pressed & K_INV) {
+      pending_pressed = 0;
       gui_open(pl.mode ? GUI_CREATIVE : GUI_INVENTORY);
       return;
     }
     if (pressed & K_PAUSE) {
+      pending_pressed = 0;
       gui_open(GUI_PAUSE);
       return;
     }
     bool drawn = render_frame();
     plat_poll();
-    if (hud_draw() || drawn) compose(true, true);
+    bool hud = hud_draw();
+    if (hud || drawn) compose(true, true);
+    if (drawn) fps_frames++;
+    uint32_t end = plat_ms(), elapsed = end - fps_start;
+    bool fps_updated = elapsed >= 1000;
+    if (fps_updated) {
+      uint32_t sample = ((uint32_t)fps_frames * 10000 + elapsed / 2) / elapsed;
+      fps_tenths = sample > 999 ? 999 : (unsigned)sample;
+      fps_frames = 0;
+      fps_start = end;
+    }
+    if (hud || drawn || fps_updated) fps_overlay();
   }
 }
 
@@ -422,6 +483,7 @@ int main(void) {
     in_game = true;
     render_sky_palette();
     last_ms = plat_ms();
+    fps_reset();
   } else
 #endif
   to_title();
