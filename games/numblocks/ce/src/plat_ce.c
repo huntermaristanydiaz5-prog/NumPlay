@@ -41,6 +41,7 @@ static void gc_after(void) {
   gfx_Begin();
   plat_palette(0, 256, pal_live);
   gfx_reload();
+  if (gfx && texdat) render_init();
   vram_lost = true;
 }
 
@@ -137,7 +138,11 @@ static uint32_t read_keys(void) {
 }
 _Static_assert(K_SLOT1 == 1 << 19 && K_ENTER == 1 << 18 && K_HOME == 1 << 15 && K_SRIGHT == 1 << 7, "the key bits");
 
-uint32_t plat_ms(void) { return (uint32_t)clock() * 125 >> 12; }   /* (32768 a second) */
+uint32_t plat_ms(void) {
+  /* Convert 32768 Hz without overflowing the intermediate every ~17 minutes. */
+  uint32_t t = (uint32_t)clock();
+  return (t >> 12) * 125 + ((t & 4095u) * 125 >> 12);
+}
 /* (a frame is done: tools/ce_emu counts frames here) */
 __attribute__((noinline, used)) void plat_frame(void) { __asm__ volatile("" ::: "memory"); }
 uint8_t *plat_spare(void) { return (uint8_t *)lcd_Ram + SCREEN_W * SCREEN_H; }
