@@ -560,7 +560,7 @@ static void draw_menu(void) {
     case GUI_TITLE:
       logo(30);
       splash();
-      text(2, h - 10, "NumBlocks CE - Adventure Beta", C_WHITE);
+      text(2, h - 10, "NumBlocks CE - Realms Beta", C_WHITE);
       text(w - text_width("Inspired by Minecraft, not affiliated with Mojang") - 2, h - 20,
            "Inspired by Minecraft, not affiliated with Mojang", C_WHITE);
       text(w - text_width("Made as part of NumPlay") - 2, h - 10, "Made as part of NumPlay",
