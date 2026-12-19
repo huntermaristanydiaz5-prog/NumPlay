@@ -25,6 +25,8 @@ uint32_t stat_faces, stat_spans, stat_px, stat_cells;
 extern unsigned long st_cols, st_list, st_frus, st_cov, st_culled;
 #endif
 int view_dist = 4;
+bool fast_motion = true;
+uint8_t rs_fast_rows; /* alternate scanlines during camera movement only */
 uint8_t render_stale = 1;   /* rbuf no longer the last picture (its memory used for something else, the world changed) */
 uint32_t world_time;
 int crack_stage = -1;
@@ -124,7 +126,7 @@ static uint16_t celestial(void) {
 }
 
 void render_sky_palette(void) {
-  render_stale = 1;
+  int prev_sun = sun_k, prev_day = day_k;
   uint16_t ang = celestial();
   /* World.getSunBrightness and getCelestialLight-ish: the sky's brightness 0.2 at night to 1 by day */
   int c = fcos(ang);   /* 1 at noon, -1 at midnight */
@@ -134,6 +136,8 @@ void render_sky_palette(void) {
   int32_t f2 = 16384 - (2 * (int32_t)c + 8192);   /* World.getSkyColor: cos * 2 + 0.5 */
   f2 = f2 < 0 ? 0 : f2 > 16384 ? 16384 : f2;
   day_k = (int)((16384 - f2) * 256 / 16384);
+  if (fog_q >= 0 && prev_sun == sun_k && prev_day == day_k) return;
+  render_stale = 1;
   /* the light table (gamma "Moody"): (1 - f) / (3f + 1), f = 1 - level / 15; the sky's scaled by the sun */
   for (int l = 0; l < 16; l++) {
     int32_t t = (int32_t)l * 4096 / (60 - 3 * l);   /* (l / 15) / ((1 - l / 15) * 3 + 1) */
@@ -622,6 +626,9 @@ static void frame_from(fx ex, fx ey, fx ez, uint16_t yaw, int16_t pitch) {
   camera(ex, ey, ez, yaw, pitch);
   frame_no++;
   memset(rbuf, 0, RW * RH);
+  /* Mark omitted rows occupied for the occlusion test; replace them after rasterization. */
+  if (rs_fast_rows)
+    for (uint8_t *row = rbuf + RW; row < rbuf + RW * RH; row += 2 * RW) memset(row, 255, RW);
   stat_faces = stat_spans = stat_px = stat_cells = 0;
 #ifdef HOST
   st_cols = st_list = st_frus = st_cov = st_culled = 0;
@@ -656,6 +663,14 @@ static void frame_from(fx ex, fx ey, fx ez, uint16_t yaw, int16_t pitch) {
   if (eye_by < win_y) ey_s = win_y & 31, up = WH, down = 0;   /* (under the window: from its bottom up) */
   int jbase = eye_by < win_y ? win_y - eye_by : 0;
   if (jbase > 32) jbase = 32;   /* (all past the view) */
+  /* A cell farther than vd+1 vertically can never pass the spherical
+   * distance test. Do not enumerate those cells or use them to widen
+   * the camera's conservative column frustum. */
+  int radius = vd + 1;
+  int max_up = radius + 1 - jbase;
+  if (max_up < 0) max_up = 0;
+  if (up > max_up) up = max_up;
+  if (down > radius) down = radius;
   rs_eys = (uint8_t)ey_s, rs_up = (uint8_t)up, rs_down = (uint8_t)down, rs_jbase = (uint8_t)jbase;
   /* a column is passed by when none of its levels can be in the view's sides: the forward distance of its
    * farthest level */
@@ -684,6 +699,8 @@ static void frame_from(fx ex, fx ey, fx ez, uint16_t yaw, int16_t pitch) {
     rs_qsqi = SQ + (px ? 0 : 1), rs_qsqk = SQ + (pz ? 0 : 1);
     rs_quad();
   }
+  if (rs_fast_rows)
+    for (uint8_t *row = rbuf + RW; row < rbuf + RW * RH; row += 2 * RW) memcpy(row, row - RW, RW);
   sky_rows();
 }
 
@@ -787,7 +804,12 @@ bool render_frame(void) {
   static struct { fx x, y, z; int hx, hy, hz; uint16_t yaw; int16_t pitch; int8_t hf, crack; uint8_t swing, held; } v, last;
   v.x = pl.x, v.y = ey, v.z = pl.z, v.hx = pl.hit_x, v.hy = pl.hit_y, v.hz = pl.hit_z, v.yaw = pl.yaw, v.pitch = pl.pitch;
   v.hf = (int8_t)pl.hit_face, v.crack = (int8_t)crack_stage, v.swing = (uint8_t)pl.swing, v.held = pl.inv[pl.slot].id;
-  if (!render_stale && !memcmp(&v, &last, sizeof v)) return false;
+  /* Motion frames use the same textures, projection and horizontal
+   * resolution, sampling every second row. Restore every row at rest. */
+  bool moving = v.x != last.x || v.y != last.y || v.z != last.z || v.yaw != last.yaw || v.pitch != last.pitch;
+  uint8_t fast = fast_motion && moving;
+  if (!render_stale && fast == rs_fast_rows && !memcmp(&v, &last, sizeof v)) return false;
+  rs_fast_rows = fast;
   last = v, render_stale = 0;
   frame_from(pl.x, ey, pl.z, pl.yaw, pl.pitch);
   outline();
@@ -810,6 +832,7 @@ const uint8_t *render_veil_row(uint8_t level) {
 
 /* a picture kept (render_title's, rbuf then the sky's rows) shown again; the sky's rows */
 void render_picture(const uint8_t *p) {
+  rs_fast_rows = 0;
   render_stale = 1;
   memcpy(rbuf, p, RW * RH);
   memcpy(sky_row, p + RW * RH, RH);
@@ -817,6 +840,7 @@ void render_picture(const uint8_t *p) {
 const uint8_t *render_sky(void) { return sky_row; }
 
 void render_title(uint16_t yaw) {
+  rs_fast_rows = 0;
   render_stale = 1;
   crack_stage = -1;
   frame_from(pl.x, pl.y + FX1 * 162 / 100, pl.z, yaw, 1200);
