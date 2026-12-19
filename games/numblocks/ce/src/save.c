@@ -91,13 +91,14 @@ bool save_world(void) {
   name_of(cur_world, n);
   unsigned base = sizeof h + n_tiles * sizeof(Tile);
   unsigned edit_bytes = n_edits * sizeof(Edit);
-  if (base + edit_bytes + 5 > RW * RH)
+  if (base + edit_bytes + 6 > RW * RH)
     return plat_save(n, buf, base, edits, edit_bytes);
   memcpy(buf + base, edits, edit_bytes);
   uint8_t *extra = buf + base + edit_bytes;
   extra[0] = 'A'; extra[1] = '1'; extra[2] = pl.food;
   extra[3] = (uint8_t)pl.effort; extra[4] = (uint8_t)(pl.effort >> 8);
-  return plat_save(n, buf, base + edit_bytes + 5, 0, 0);
+  extra[5] = pl.adventure;
+  return plat_save(n, buf, base + edit_bytes + 6, 0, 0);
 }
 
 void new_world(int slot, const char *name, uint32_t seed, int mode) {
@@ -161,6 +162,7 @@ bool load_world(int slot) {
       pl.food = extra[2];
       unsigned effort = extra[3] | (unsigned)extra[4] << 8;
       pl.effort = effort < 600 ? effort : 0;
+      if (len >= base+6) pl.adventure = extra[5] & 7;
     }
   }
   world_new(hh.seed);
