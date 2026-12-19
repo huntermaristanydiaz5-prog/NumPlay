@@ -589,6 +589,14 @@ b__rs_poly:
 	ld	(r_row), hl
 b_Lpo_loop:
 .Lpo_loop:
+	; Motion sampling: keep all geometry and horizontal pixels, skip alternate rows.
+	ld	a, (_rs_fast_rows)
+	or	a, a
+	jr	z, .Lpo_fullrow
+	ld	a, (r_y)
+	bit	0, a
+	jp	nz, t_Lpo_step
+.Lpo_fullrow:
 	; px1 = (xr + 127) >> 8, at most 160; px0 = (xl + 127) >> 8 (x >= 0 on the screen: the high byte)
 	ld	de, 127
 	ld	ix, (w_r)
