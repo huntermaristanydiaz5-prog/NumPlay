@@ -8,7 +8,7 @@
 #define FIRST_STATIC 16
 #define N_TINTS 4
 #define B_N 56
-#define IT_N 33
+#define IT_N 39
 #define IT0 128
 enum {
   B_AIR,
@@ -102,6 +102,7 @@ enum {
   I_DIAMOND_SHOVEL = IT0 + 30,
   I_DIAMOND_PICKAXE = IT0 + 31,
   I_DIAMOND_AXE = IT0 + 32,
+  I_RATION, I_EMBER, I_GLIDER, I_ALLOY, I_ALLOY_BLADE, I_ALLOY_PICK,
 };
 enum { M_NONE, M_CUBE, M_CROSS, M_LIQUID, M_LEAVES, M_GLASS, M_TORCH };
 enum { BF_OPAQUE = 1, BF_SOLID = 2, BF_ALPHA = 4, BF_LIQUID = 8 };
