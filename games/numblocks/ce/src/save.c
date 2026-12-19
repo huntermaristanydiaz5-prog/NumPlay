@@ -82,14 +82,22 @@ bool save_world(void) {
   memcpy(h.inv, pl.inv, sizeof h.inv);
   h.n_tiles = (uint8_t)n_tiles;
   h.n_edits = (uint16_t)n_edits;
-  /* the header and the tiles, then the edits */
+  /* Keep v1 header intact; optional adventure data follows the edits. */
   uint8_t *buf = rbuf;   /* (the 3D view's picture: not drawn while saving) */
   render_stale = 1;
   memcpy(buf, &h, sizeof h);
   memcpy(buf + sizeof h, tiles, n_tiles * sizeof(Tile));
   char n[8];
   name_of(cur_world, n);
-  return plat_save(n, buf, sizeof h + n_tiles * sizeof(Tile), edits, n_edits * sizeof(Edit));
+  unsigned base = sizeof h + n_tiles * sizeof(Tile);
+  unsigned edit_bytes = n_edits * sizeof(Edit);
+  if (base + edit_bytes + 5 > RW * RH)
+    return plat_save(n, buf, base, edits, edit_bytes);
+  memcpy(buf + base, edits, edit_bytes);
+  uint8_t *extra = buf + base + edit_bytes;
+  extra[0] = 'A'; extra[1] = '1'; extra[2] = pl.food;
+  extra[3] = (uint8_t)pl.effort; extra[4] = (uint8_t)(pl.effort >> 8);
+  return plat_save(n, buf, base + edit_bytes + 5, 0, 0);
 }
 
 void new_world(int slot, const char *name, uint32_t seed, int mode) {
@@ -146,6 +154,15 @@ bool load_world(int slot) {
   if (!edits_room(hh.n_edits)) return false;
   memcpy(edits, (const uint8_t *)h + sizeof hh + hh.n_tiles * sizeof(Tile), hh.n_edits * sizeof(Edit));
   n_edits = hh.n_edits;
+  unsigned base = sizeof hh + hh.n_tiles * sizeof(Tile) + n_edits * sizeof(Edit);
+  if (len >= base + 5) {
+    const uint8_t *extra = (const uint8_t *)h + base;
+    if (extra[0] == 'A' && extra[1] == '1' && extra[2] <= 20) {
+      pl.food = extra[2];
+      unsigned effort = extra[3] | (unsigned)extra[4] << 8;
+      pl.effort = effort < 600 ? effort : 0;
+    }
+  }
   world_new(hh.seed);
   world_center(FXI(pl.x), FXI(pl.y), FXI(pl.z), true);
   return true;
