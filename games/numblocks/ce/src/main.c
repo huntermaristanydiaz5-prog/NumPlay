@@ -244,7 +244,8 @@ static void play(uint32_t keys, uint32_t pressed) {
     bool drawn = render_frame();
     plat_poll();
     bool hud = hud_draw();
-    if (hud || drawn) compose(true, true);
+    bool composed = hud || drawn || mobs_dirty;
+    if (composed) compose(true, true);
     if (drawn) fps_frames++;
     uint32_t end = plat_ms(), elapsed = end - fps_start;
     bool fps_updated = elapsed >= 1000;
@@ -254,7 +255,7 @@ static void play(uint32_t keys, uint32_t pressed) {
       fps_frames = 0;
       fps_start = end;
     }
-    if (hud || drawn || fps_updated) fps_overlay();
+    if (composed || fps_updated) fps_overlay();
   }
 }
 
