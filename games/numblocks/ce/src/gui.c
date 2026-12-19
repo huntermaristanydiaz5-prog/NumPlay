@@ -786,7 +786,7 @@ void gui_draw(void) {
   else offscreen(0, 0, SCREEN_W, SCREEN_H, draw_menu_off);
   shown = true, full = false;
 }
-void gui_redraw(void) { shown = false, full = true; }
+void gui_redraw(void) { shown = false, full = true; hud_dirty = true; }
 
 /* ---------------------------------------------------------------- furnaces (TileEntityFurnace: 200 ticks an item) */
 static int smelt_of(int id) {
