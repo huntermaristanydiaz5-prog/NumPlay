@@ -77,11 +77,12 @@ static void options_load(void) {
   unsigned len;
   const uint8_t *p = plat_load("NBCEOPT", &len);
   controls_seen = p && len >= 1 && p[0] == 1;
-  if (p && len >= 2 && (p[1] == 8 || p[1] == 10 || p[1] == 13)) view_dist = p[1];
+  /* Older option files default to the new performance setting. */
+  if (p && len >= 3 && p[2] == 2 && (p[1] == 4 || p[1] == 6 || p[1] == 8 || p[1] == 10 || p[1] == 13)) view_dist = p[1];
 }
 void options_save(void) {
-  uint8_t o[2] = {controls_seen, (uint8_t)view_dist};
-  plat_save("NBCEOPT", o, 2, 0, 0);
+  uint8_t o[3] = {controls_seen, (uint8_t)view_dist, 2};
+  plat_save("NBCEOPT", o, sizeof o, 0, 0);
 }
 
 static void start_game(void) {
