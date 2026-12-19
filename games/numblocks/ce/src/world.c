@@ -36,6 +36,12 @@ unsigned n_edits, max_edits;
 /* where the window is going: world_step() moves it there a row (or a level) at a time */
 static int want_x, want_z, want_y;
 
+/* The entire current window has packed column metadata before decoration. */
+void world_column(int x, int z, Column *c) {
+  if ((unsigned)(x - win_x) < WS && (unsigned)(z - win_z) < WS) col_unpack(&wcol[CI(x, z)], c);
+  else gen_column(x, z, c);
+}
+
 /* ---------------------------------------------------------------- blocks */
 int world_get(int x, int y, int z) {
   if (y < 0) return B_BEDROCK;
@@ -548,41 +554,47 @@ void world_center(int x, int y, int z, bool all) {
   }
 }
 
+/* Keep a generation-free safety margin around the visible sphere.
+ * At short distances small walks/jumps need no new terrain at all. */
+static int window_slack(void) {
+  int k = 12 - view_dist;
+  return k < 1 ? 1 : k > 6 ? 6 : k;
+}
 bool world_busy(void) {
-  /* (a row of slack each way: the window moves when the player is 2 blocks off its middle) */
-  return want_x - win_x > 1 || win_x - want_x > 1 || want_z - win_z > 1 || win_z - want_z > 1 ||
-         want_y - win_y > 2 || win_y - want_y > 2;
+  int k = window_slack();
+  return want_x - win_x > k || win_x - want_x > k || want_z - win_z > k || win_z - want_z > k ||
+         want_y - win_y > k || win_y - want_y > k;
 }
 
 bool world_behind(void) {
-  /* (more rows to make than the view's edge can wait for: the window holds 15 blocks ahead, the view sees
-   * view_dist + 1, 9 at 8, 11 at 10) */
-  extern int view_dist;
   int k = 13 - view_dist;
-  return want_x - win_x > k || win_x - want_x > k || want_z - win_z > k || win_z - want_z > k;
+  if (k < 1) k = 1;
+  return want_x - win_x > k || win_x - want_x > k || want_z - win_z > k || win_z - want_z > k ||
+         want_y - win_y > k || win_y - want_y > k;
 }
 
 /* one row (or level) of the window made: the side the player went towards */
 void world_step(void) {
+  int k = window_slack();
   lq_h = lq_t = 0;
-  if (want_x - win_x > 1) {
+  if (want_x - win_x > k) {
     win_x++;
     fill(win_x + WS - 1, win_z, win_x + WS, win_z + WS, win_y, win_y + WH, true);
-  } else if (win_x - want_x > 1) {
+  } else if (win_x - want_x > k) {
     win_x--;
     fill(win_x, win_z, win_x + 1, win_z + WS, win_y, win_y + WH, true);
-  } else if (want_z - win_z > 1) {
+  } else if (want_z - win_z > k) {
     win_z++;
     fill(win_x, win_z + WS - 1, win_x + WS, win_z + WS, win_y, win_y + WH, true);
-  } else if (win_z - want_z > 1) {
+  } else if (win_z - want_z > k) {
     win_z--;
     fill(win_x, win_z, win_x + WS, win_z + 1, win_y, win_y + WH, true);
-  } else if (want_y - win_y > 2) {
+  } else if (want_y - win_y > k) {
     /* up a level: the new top level, then the sky stops where it may now stop higher */
     win_y++;
     int y = win_y + WH - 1;
     fill(win_x, win_z, win_x + WS, win_z + WS, y, y + 1, false);
-  } else if (win_y - want_y > 2) {
+  } else if (win_y - want_y > k) {
     win_y--;
     int y = win_y;
     fill(win_x, win_z, win_x + WS, win_z + WS, y, y + 1, false);
