@@ -312,7 +312,7 @@ static void w_expose(void) {
 #endif
 /* (levels [k0, k1) up from the window's bottom, the others kept) */
 static void expose_col(int x, int z, uint8_t k0, uint8_t k1) {
-  if ((unsigned)(x - win_x) >= WS || (unsigned)(z - win_z) >= WS) return;
+  if (k0 >= k1 || k1 > WH || (unsigned)(x - win_x) >= WS || (unsigned)(z - win_z) >= WS) return;
   xp_k0 = k0, xp_k1 = k1;
   int c = CI(x, z);
   uint8_t sx = MOD32[x - win_x + (win_x & 31)], sz = MOD32[z - win_z + (win_z & 31)];
@@ -477,7 +477,7 @@ static void fill(int x0, int z0, int x1, int z1, int y0, int y1, bool cols) {
 
 /* ---------------------------------------------------------------- changes */
 void world_set(int x, int y, int z, int b) {
-  if (!in_win(x, y, z)) return;
+  if (!in_win(x, y, z) || (unsigned)b >= B_N) return;
   render_stale = 1;
   uint16_t i = (uint16_t)WI(x, y, z);
   int old = wblk[i];
