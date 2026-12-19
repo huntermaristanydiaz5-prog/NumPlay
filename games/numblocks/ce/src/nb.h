@@ -24,6 +24,9 @@ typedef int32_t fx;   /* 1.0 = 4096 */
 #define WS 32         /* the window: 32 x 32 columns */
 #define WH 32         /* and 32 levels */
 #define WORLD_H 64
+#define CINDER_X 12000
+#define SKY_X (-12000)
+static inline int realm_at(int x) { return x>11000 ? 1 : x< -11000 ? 2 : 0; }
 #define SEA 32        /* sea level: water up to y 31 */
 extern uint8_t *wblk;   /* blocks [y & 31][z & 31][x & 31] */
 extern uint8_t *wlight; /* light: sky (low 4 bits) | block (high 4 bits) */
@@ -88,6 +91,7 @@ typedef struct {
   Stack inv[36];        /* 0-8 the hotbar, then the three rows */
   Stack craft[4];       /* the inventory's 2 x 2 crafting grid */
   Stack cursor;         /* held by the cursor in a screen */
+  uint8_t adventure;    /* saved progression flags */
   uint8_t food;         /* adventure energy, 0-20 */
   uint16_t effort;      /* accumulated activity */
   int health;           /* half hearts, 0-20 */
@@ -105,6 +109,11 @@ int inv_add(int id, int n, int dmg);   /* what does not fit */
 static inline Stack *held(void) { return &pl.inv[pl.slot]; }
 void player_hurt(int halves);
 void xp_add(int n);
+void mobs_reset(void);
+void mobs_draw(void);
+extern bool mobs_dirty;
+int adventure_icon(int id);
+
 extern int item_dur(int id);
 int item_max(int id);
 
