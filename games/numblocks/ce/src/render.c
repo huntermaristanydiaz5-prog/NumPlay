@@ -43,7 +43,11 @@ static int bx0, by0, bz0;               /* the camera-space position of the eye 
 static uint8_t lvl_sky[16], lvl_blk[16], lvl_of[256];   /* (lvl_of: a light byte's, the brighter of its two) */   /* shade level of each light level */
 static const uint8_t face_off[6] = {6, 0, 2, 2, 4, 4};   /* -Y +Y -Z +Z -X +X: 0.5 1.0 0.8 0.8 0.6 0.6 */
 static uint8_t fog_cm[8][256] __attribute__((aligned(256)));   /* fog rows: 1/9 to 8/9 of the way to the fog */
+#ifdef __ez80__
+#define FC_N 8
+#else
 #define FC_N 16
+#endif
 static uint8_t fc_key[FC_N];            /* the shade and fog rows made into one (shade_of): level x 8 + fog - 1 */
 static uint8_t fc_slot[256];            /* and where each is (255: not made) */
 static uint8_t fog_rgb[3], sky_rgb[3];
@@ -170,7 +174,11 @@ void render_sky_palette(void) {
 
 /* ---------------------------------------------------------------- textures and shades in RAM, 256-aligned */
 /* (rs_poly's loop reads a texel and its shade by setting a page's low byte: both tables 256-byte aligned) */
+#ifdef __ez80__
+#define TC_N 22
+#else
 #define TC_N 28
+#endif
 static uint8_t tcache[TC_N][256] __attribute__((aligned(256)));
 static uint8_t shade_ram[N_SHADE][256] __attribute__((aligned(256)));
 static uint8_t fogc[FC_N][256] __attribute__((aligned(256)));
