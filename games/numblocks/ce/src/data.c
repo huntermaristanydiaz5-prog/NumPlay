@@ -99,21 +99,21 @@ const uint16_t it_fuel[B_N + IT_N] = {
 };
 const uint8_t it_kind[IT_N] = {
   0,0,0,0,0,0,0,0,0,0,0,0,0,4,3,1,2,20,19,17,18,36,35,33,
-  34,4,3,1,2,52,51,49,50,
+  34,4,3,1,2,52,51,49,50,0,0,0,0,68,65,
 };
 const uint16_t it_dur[IT_N] = {
   0,0,0,0,0,0,0,0,0,0,0,0,0,59,59,59,59,131,131,131,131,250,250,250,
-  250,32,32,32,32,1561,1561,1561,1561,
+  250,32,32,32,32,1561,1561,1561,1561,0,0,0,0,1900,1900,
 };
 const uint8_t it_speed[IT_N] = {
   1,1,1,1,1,1,1,1,1,1,1,1,1,2,2,2,2,4,4,4,4,6,6,6,
-  6,12,12,12,12,8,8,8,8,
+  6,12,12,12,12,8,8,8,8,1,1,1,1,10,10,
 };
 const uint8_t it_dmg[IT_N] = {
   1,1,1,1,1,1,1,1,1,1,1,1,1,5,2,3,4,6,3,4,5,7,4,5,
-  6,5,2,3,4,8,5,6,7,
+  6,5,2,3,4,8,5,6,7,1,1,1,1,10,7,
 };
-const char *const it_label[IT_N] = {"Stick", "Coal", "Charcoal", "Iron Ingot", "Gold Ingot", "Diamond", "Redstone", "Lapis Lazuli", "Flint", "Clay", "Brick", "Sugar Canes", "Apple", "Wooden Sword", "Wooden Shovel", "Wooden Pickaxe", "Wooden Axe", "Stone Sword", "Stone Shovel", "Stone Pickaxe", "Stone Axe", "Iron Sword", "Iron Shovel", "Iron Pickaxe", "Iron Axe", "Golden Sword", "Golden Shovel", "Golden Pickaxe", "Golden Axe", "Diamond Sword", "Diamond Shovel", "Diamond Pickaxe", "Diamond Axe"};
+const char *const it_label[IT_N] = {"Stick", "Coal", "Charcoal", "Iron Ingot", "Gold Ingot", "Diamond", "Redstone", "Lapis Lazuli", "Flint", "Clay", "Brick", "Sugar Canes", "Apple", "Wooden Sword", "Wooden Shovel", "Wooden Pickaxe", "Wooden Axe", "Stone Sword", "Stone Shovel", "Stone Pickaxe", "Stone Axe", "Iron Sword", "Iron Shovel", "Iron Pickaxe", "Iron Axe", "Golden Sword", "Golden Shovel", "Golden Pickaxe", "Golden Axe", "Diamond Sword", "Diamond Shovel", "Diamond Pickaxe", "Diamond Axe", "Field Ration", "Ember Seal", "Sky Glider", "Cinder Alloy", "Alloy Blade", "Alloy Pick"};
 const char *const blk_label[B_N] = {"Air", "Stone", "Grass Block", "Dirt", "Cobblestone", "Oak Wood Planks", "Spruce Wood Planks", "Birch Wood Planks", "Oak Sapling", "Spruce Sapling", "Birch Sapling", "Bedrock", "Water", "Lava", "Sand", "Gravel", "Gold Ore", "Iron Ore", "Coal Ore", "Oak Wood", "Spruce Wood", "Birch Wood", "Oak Leaves", "Spruce Leaves", "Birch Leaves", "Glass", "Lapis Lazuli Ore", "Lapis Lazuli Block", "Sandstone", "Grass", "Dead Bush", "Wool", "Dandelion", "Poppy", "Block of Gold", "Block of Iron", "Bricks", "Bookshelf", "Moss Stone", "Obsidian", "Torch", "Chest", "Diamond Ore", "Block of Diamond", "Crafting Table", "Furnace", "Furnace", "Redstone Ore", "Cactus", "Sugar Canes", "Stone Bricks", "Block of Coal", "Clay", "Snow", "Ice", "Grass Block"};
 const uint8_t recipes[] = {
   143,0,1,3,3,254,254,254,255,128,255,255,128,255,142,0,1,1,3,254,128,128,144,0,
