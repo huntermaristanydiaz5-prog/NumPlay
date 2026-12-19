@@ -99,6 +99,14 @@ bool edits_room(unsigned n) {
   return true;
 #endif
 }
+bool world_edited(int x, int y, int z) {
+  bool found;
+  edit_find(x, y, z, &found);
+  return found;
+}
+bool world_can_edit(int x, int y, int z) {
+  return in_win(x, y, z) && (world_edited(x, y, z) || edits_room(1));
+}
 static bool edit_log(int x, int y, int z, int b) {
   bool found;
   unsigned i = edit_find(x, y, z, &found);
