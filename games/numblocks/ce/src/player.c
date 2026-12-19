@@ -185,6 +185,7 @@ static void wear(void) {
 }
 
 static void break_block(int x, int y, int z) {
+  if (!in_win(x, y, z) || !edits_room(1)) return;
   int b = world_get(x, y, z);
   if (b == B_CHEST || b == B_FURNACE || b == B_FURNACE_LIT) {
     Tile *t = tile_at(x, y, z);
