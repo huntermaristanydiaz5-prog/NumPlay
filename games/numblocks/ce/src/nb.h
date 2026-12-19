@@ -61,6 +61,7 @@ typedef struct {
   uint8_t top, filler;/* the top block and the few below (grass and dirt, sand...) */
   uint8_t depth;      /* how many filler blocks */
 } Column;
+void world_column(int x, int z, Column *c);
 void gen_seed(uint32_t seed);
 void gen_column(int x, int z, Column *c);
 int gen_cell(int x, int y, int z, const Column *c);
@@ -116,6 +117,7 @@ const uint8_t *render_veil_row(uint8_t level);   /* shade row level with the sky
 void render_show(bool hud);    /* the picture onto the screen at 2x, the sky in it (and the HUD) */
 void render_sky_palette(void); /* the sky's colours and the light, for the time of day */
 extern uint32_t world_time;    /* ticks: 24000 a day, 0 sunrise */
+extern bool fast_motion;
 extern int view_dist;          /* blocks seen */
 extern uint32_t stat_faces, stat_spans, stat_px, stat_cells;
 extern int crack_stage;        /* the cracks on the block mined (-1: none) */
