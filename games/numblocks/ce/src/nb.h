@@ -52,6 +52,8 @@ extern uint32_t world_seed;
 typedef struct { int16_t x, z; uint8_t y, b; } Edit;
 extern Edit *edits;
 extern unsigned n_edits, max_edits;
+bool world_edited(int x, int y, int z);
+bool world_can_edit(int x, int y, int z);
 bool edits_room(unsigned n);    /* room for n more (false: memory full) */
 
 /* ---------------------------------------------------------------- the terrain (gen.c) */
@@ -86,6 +88,8 @@ typedef struct {
   Stack inv[36];        /* 0-8 the hotbar, then the three rows */
   Stack craft[4];       /* the inventory's 2 x 2 crafting grid */
   Stack cursor;         /* held by the cursor in a screen */
+  uint8_t food;         /* adventure energy, 0-20 */
+  uint16_t effort;      /* accumulated activity */
   int health;           /* half hearts, 0-20 */
   int air;              /* ticks of air left under water (300) */
   int hurt_time, regen, fall_from, fire;
@@ -100,6 +104,7 @@ int ray_pick(int reach_fx, int *hx, int *hy, int *hz, int *face);   /* the first
 int inv_add(int id, int n, int dmg);   /* what does not fit */
 static inline Stack *held(void) { return &pl.inv[pl.slot]; }
 void player_hurt(int halves);
+void xp_add(int n);
 extern int item_dur(int id);
 int item_max(int id);
 
