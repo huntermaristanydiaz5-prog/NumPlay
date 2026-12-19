@@ -445,7 +445,7 @@ typedef struct { int16_t x, y, w; uint8_t on, act; const char *label; } Btn;
 static Btn btns[8];
 static int n_btns;
 enum { BA_PLAY, BA_NEW, BA_QUIT, BA_SELECT, BA_CREATE, BA_CANCEL, BA_MODE, BA_DO_CREATE, BA_DELETE, BA_DO_DELETE,
-       BA_RESUME, BA_SAVE_QUIT, BA_RESPAWN, BA_TITLE, BA_DONE, BA_DIST };
+       BA_RESUME, BA_SAVE_QUIT, BA_RESPAWN, BA_TITLE, BA_DONE, BA_DIST, BA_FAST };
 static WorldInfo winfo[MAX_WORLDS];
 static int wslot[MAX_WORLDS], n_worlds, wsel;
 static int create_mode;
@@ -503,8 +503,9 @@ static void menu_layout(void) {
                          : view_dist == 6 ? "Render Distance: 6 blocks"
                          : view_dist == 8 ? "Render Distance: 8 blocks"
                          : view_dist == 10 ? "Render Distance: 10 blocks" : "Render Distance: 13 blocks");
-      add_btn(w / 2 - 100, h / 4 + 56, 200, 1, BA_DIST, dist_label);
-      add_btn(w / 2 - 100, h / 4 + 104, 200, 1, BA_SAVE_QUIT, "Save and Quit to Title");
+      add_btn(w / 2 - 100, h / 4 + 42, 200, 1, BA_DIST, dist_label);
+      add_btn(w / 2 - 100, h / 4 + 76, 200, 1, BA_FAST, fast_motion ? "Fast Motion: ON" : "Fast Motion: OFF");
+      add_btn(w / 2 - 100, h / 4 + 110, 200, 1, BA_SAVE_QUIT, "Save and Quit to Title");
       break;
     case GUI_DEATH:
       add_btn(w / 2 - 100, h / 4 + 72, 200, 1, BA_RESPAWN, "Respawn");
@@ -750,6 +751,13 @@ void gui_input(uint32_t keys, uint32_t pressed) {
     case BA_RESPAWN: menu_action = ACT_RESPAWN; break;
     case BA_TITLE: menu_action = ACT_TITLE; break;
     case BA_DONE: gui_close(); break;
+    case BA_FAST:
+      fast_motion = !fast_motion;
+      render_stale = 1;
+      options_save();
+      menu_layout();
+      shown = false;
+      break;
     case BA_DIST:
       /* (fewer blocks seen: more pictures a second) */
       view_dist = view_dist == 4 ? 6 : view_dist == 6 ? 8 : view_dist == 8 ? 10 : view_dist == 10 ? 13 : 4;
