@@ -154,7 +154,29 @@ void sprite_part(int id, int x, int y, int sx, int sy, int w, int h) {
 }
 void sprite(int id, int x, int y) { sprite_part(id, x, y, 0, 0, 0, 0); }
 
+int adventure_icon(int id) {
+  switch(id) {
+    case I_RATION: return I_APPLE;
+    case I_EMBER: return I_REDSTONE;
+    case I_GLIDER: return B_WOOL;
+    case I_ALLOY: return I_IRON_INGOT;
+    case I_ALLOY_BLADE: return I_DIAMOND_SWORD;
+    case I_ALLOY_PICK: return I_DIAMOND_PICKAXE;
+    default: return id;
+  }
+}
 void icon(int id, int x, int y) {
+  if (id >= I_RATION && id <= I_ALLOY_PICK) {
+    if (id==I_GLIDER) {
+      fill(x+1,y+3,14,7,C_LIGHT); fill(x+3,y+10,4,3,C_GRAY); fill(x+9,y+10,4,3,C_GRAY);
+      fill(x+7,y+2,2,11,C_DARK); return;
+    }
+    if (id==I_RATION || id==I_EMBER || id==I_ALLOY) {
+      uint8_t c = id==I_RATION?C_DKYELLOW:id==I_EMBER?C_RED:C_DARK;
+      fill(x+3,y+4,10,9,C_BLACK);fill(x+4,y+3,8,9,c);fill(x+5,y+4,5,2,C_LIGHT);return;
+    }
+    id=adventure_icon(id);
+  }
   if (id <= 0 || id >= IT0 + IT_N || (id >= B_N && id < IT0)) return;
   int k = id >= IT0 ? B_N + id - IT0 : id;
   if (icon_of[k] == 255) return;
@@ -218,6 +240,7 @@ uint8_t *hud_layer;
 void compose(bool hud, bool crosshair) {
   render_show(hud);
   if (crosshair) {
+    mobs_draw();
     /* the crosshair (icons.png's, light) */
     uint8_t *m = scr + (SCREEN_H / 2) * SCREEN_W + SCREEN_W / 2;
     for (int k = -4; k <= 4; k++) {
