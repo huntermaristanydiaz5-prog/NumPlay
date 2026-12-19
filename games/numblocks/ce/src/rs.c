@@ -206,11 +206,12 @@ void RS(rs_poly)(const SV *p, uint8_t n) {
   int lock = 0;
   int32_t du = 0, dv = 0, ku[16], kv[16];
   COUNT(rs_polys++);
+  extern uint8_t rs_fast_rows;
   for (;;) {
     COUNT(rs_rows++);
     int px0 = (int)((l->x + 127) >> 8), px1 = (int)((r->x + 127) >> 8);
     if (px1 > RW) px1 = RW;
-    if (px0 < px1) {
+    if (px0 < px1 && (!rs_fast_rows || !(y & 1))) {
       int32_t u0, v0;
       if (!lock) {
         du = dv = 0;
