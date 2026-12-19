@@ -185,7 +185,8 @@ static void wear(void) {
 }
 
 static void break_block(int x, int y, int z) {
-  if (!in_win(x, y, z) || !edits_room(1)) return;
+  if (!in_win(x, y, z)) return;
+  if (!edits_room(1)) { gui_message("World edit limit reached"); return; }
   int b = world_get(x, y, z);
   if (b == B_CHEST || b == B_FURNACE || b == B_FURNACE_LIT) {
     Tile *t = tile_at(x, y, z);
@@ -216,6 +217,8 @@ static void break_block(int x, int y, int z) {
   for (int k = y + 1; k < WORLD_H; k++) {
     int a = world_get(x, k, z);
     if (a != B_SAND && a != B_GRAVEL) break;
+    /* Both changes must fit; otherwise leave the falling block intact. */
+    if (!in_win(x, k, z) || !edits_room(2)) break;
     world_set(x, k, z, B_AIR);
     world_set(x, k - 1, z, a);
   }
@@ -251,7 +254,7 @@ static void place(int x, int y, int z, int face) {
       return;
   }
   if (!edits_room(1)) {
-    gui_message("Out of memory");
+    gui_message("World edit limit reached");
     return;
   }
   if (b == B_CHEST || b == B_FURNACE) {
@@ -378,7 +381,7 @@ void player_tick(uint32_t keys, uint32_t pressed) {
   if (pl.y < -FX1 * 8) player_hurt(4);
   if (!pl.mode && pl.health < 20 && pl.health > 0 && ++pl.regen >= 80) pl.health++, pl.regen = 0;
   /* the block looked at */
-  int hx, hy, hz, hf;
+  int hx = 0, hy = 0, hz = 0, hf = -1;
   int hb = ray_pick(pl.mode ? FX1 * 5 : FX1 * 9 / 2, &hx, &hy, &hz, &hf);
   if (!hb) hf = -1;
   if (hf < 0 || hx != pl.hit_x || hy != pl.hit_y || hz != pl.hit_z) pl.break_ticks = 0;
