@@ -77,7 +77,7 @@ bool hud_draw(void) {
   static uint32_t sig;
   /* redrawn when something on it changed */
   uint32_t s = (uint32_t)pl.slot * 7 + (uint32_t)pl.health * 131 + (uint32_t)(pl.air / 30) * 1031 + (uint32_t)xp_points * 7919 +
-               (uint32_t)xp_level * 104729 + (tip_ticks > 0) + (msg_ticks > 0) * 2 + (uint32_t)pl.mode * 999331;
+               (uint32_t)xp_level * 104729 + (tip_ticks > 0) + (msg_ticks > 0) * 2 + (uint32_t)pl.mode * 999331 + (uint32_t)pl.food * 200003;
   for (int i = 0; i < 9; i++) s = s * 31 + pl.inv[i].id * 257 + pl.inv[i].n + pl.inv[i].dmg * 7;
   if (held()->id != last_id || pl.slot != last_slot) {
     tip_ticks = held()->id ? 40 : 0;
@@ -92,7 +92,7 @@ bool hud_draw(void) {
   sprite(SP_HOTBAR_SEL, x0 - 1 + pl.slot * 20, yb - 1);
   for (int i = 0; i < 9; i++) stack_draw(&pl.inv[i], x0 + 3 + i * 20, yb + 3);
   if (!pl.mode) {
-    /* the experience bar and level, the hearts, the hunger (always full: no hunger here), the air */
+    /* the experience bar and level, the hearts, the adventure energy, the air */
     sprite_part(SP_XP_BG, x0, SCREEN_H - 29, 0, 0, 182, 5);
     int w = xp_points * 183 / xp_need(xp_level);
     if (w > 0) sprite_part(SP_XP, x0, SCREEN_H - 29, 0, 0, w, 5);
@@ -114,7 +114,8 @@ bool hud_draw(void) {
       if (pl.health > i * 2 + 1) sprite(SP_HEART, x, hy);
       else if (pl.health == i * 2 + 1) sprite(SP_HEART_HALF, x, hy);
       sprite(SP_FOOD_BG, x0 + 182 - 9 - i * 8, hy);
-      sprite(SP_FOOD, x0 + 182 - 9 - i * 8, hy);
+      if (pl.food > i * 2 + 1) sprite(SP_FOOD, x0 + 182 - 9 - i * 8, hy);
+      else if (pl.food == i * 2 + 1) sprite(SP_FOOD_HALF, x0 + 182 - 9 - i * 8, hy);
     }
     if (pl.air < 300) {
       int full = (pl.air * 10 + 299) / 300, pop = (pl.air * 10) / 300;
@@ -559,7 +560,7 @@ static void draw_menu(void) {
     case GUI_TITLE:
       logo(30);
       splash();
-      text(2, h - 10, "NumBlocks CE", C_WHITE);
+      text(2, h - 10, "NumBlocks CE - Adventure Beta", C_WHITE);
       text(w - text_width("Inspired by Minecraft, not affiliated with Mojang") - 2, h - 20,
            "Inspired by Minecraft, not affiliated with Mojang", C_WHITE);
       text(w - text_width("Made as part of NumPlay") - 2, h - 10, "Made as part of NumPlay",
@@ -591,7 +592,7 @@ static void draw_menu(void) {
       text(w / 2 - 96, 66, cur_name, C_LIGHT);
       text_center(w / 2, 126, create_mode ? "Unlimited resources, free flying and" : "Search for resources, crafting, gain",
                   C_GRAY);
-      text_center(w / 2, 138, create_mode ? "destroy blocks instantly" : "levels, health", C_GRAY);
+      text_center(w / 2, 138, create_mode ? "destroy blocks instantly" : "energy, orchard, levels", C_GRAY);
       text_center(w / 2, 160, "Seed: (random)", C_GRAY);
       break;
     case GUI_CONFIRM:
