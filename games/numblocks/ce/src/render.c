@@ -126,6 +126,8 @@ static uint16_t celestial(void) {
 }
 
 void render_sky_palette(void) {
+  static int last_realm=-1;
+  int realm=realm_at(FXI(pl.x));
   int prev_sun = sun_k, prev_day = day_k;
   uint16_t ang = celestial();
   /* World.getSunBrightness and getCelestialLight-ish: the sky's brightness 0.2 at night to 1 by day */
@@ -136,7 +138,9 @@ void render_sky_palette(void) {
   int32_t f2 = 16384 - (2 * (int32_t)c + 8192);   /* World.getSkyColor: cos * 2 + 0.5 */
   f2 = f2 < 0 ? 0 : f2 > 16384 ? 16384 : f2;
   day_k = (int)((16384 - f2) * 256 / 16384);
-  if (fog_q >= 0 && prev_sun == sun_k && prev_day == day_k) return;
+  if(realm){ sun_k=realm==1?160:220; day_k=192; }
+  if (fog_q >= 0 && prev_sun == sun_k && prev_day == day_k && realm==last_realm) return;
+  last_realm=realm;
   render_stale = 1;
   /* the light table (gamma "Moody"): (1 - f) / (3f + 1), f = 1 - level / 15; the sky's scaled by the sun */
   for (int l = 0; l < 16; l++) {
@@ -156,6 +160,8 @@ void render_sky_palette(void) {
   int fk = dk * 94 / 100 + 15;
   fog_rgb[0] = (uint8_t)(192 * fk / 256), fog_rgb[1] = (uint8_t)(216 * fk / 256);
   fog_rgb[2] = (uint8_t)(255 * (dk * 91 / 100 + 23) / 256);
+  if(realm==1){sky_rgb[0]=88;sky_rgb[1]=27;sky_rgb[2]=20;fog_rgb[0]=140;fog_rgb[1]=53;fog_rgb[2]=27;}
+  if(realm==2){sky_rgb[0]=35;sky_rgb[1]=28;sky_rgb[2]=65;fog_rgb[0]=79;fog_rgb[1]=64;fog_rgb[2]=110;}
   /* (the fog leans a quarter towards the sky) */
   for (int k = 0; k < 3; k++) fog_rgb[k] = (uint8_t)(fog_rgb[k] + (sky_rgb[k] - fog_rgb[k]) * 26 / 100);
   /* the sky's 15 colours: 1 the fog (the horizon) to 15 the sky above */
@@ -762,7 +768,8 @@ static void outline(void) {
 static void hand(void) {
   const Stack *h = &pl.inv[pl.slot];
   if (!h->id) return;
-  int k = h->id >= IT0 ? B_N + h->id - IT0 : h->id;
+  int id=adventure_icon(h->id);
+  int k = id >= IT0 ? B_N + id - IT0 : id;
   if (icon_of[k] == 255) return;
   int sw = pl.swing;   /* 6 down to 0 */
   int ph = sw > 3 ? 6 - sw : sw;   /* 0 1 2 3 2 1 */
