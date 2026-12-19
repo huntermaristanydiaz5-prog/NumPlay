@@ -205,13 +205,20 @@ static const uint8_t SQ13[13] = {0, 1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 1
 void gen_cells(int x, int z, const Column *c, int y0, int y1, uint8_t *out) {
   static H3C hb, ho, hg;
   static int8_t ca[WORLD_H], cb[WORLD_H];
+  /* An entirely above-ground slice needs neither caves nor ore hashes. */
+  if (y0 > c->h) {
+    for (int y = y0; y < y1; y++)
+      *out++ = y < SEA ? (c->biome == BIOME_COLD_TAIGA && y == SEA - 1 ? B_ICE : B_WATER) : B_AIR;
+    return;
+  }
   h3_col(&hb, x, z, salt[0]);
   h3_col(&ho, x, z, salt[1]);
   h3_col(&hg, x >> 1, z >> 1, salt[5]);
   /* the caves' two noises down the column, blended between their lattice levels (8 apart) */
   cave_column(x, z);
   int va = 0, vb = 0, da = 0, db = 0;
-  for (uint8_t y = (uint8_t)y0; y < (uint8_t)y1; y++) {
+  uint8_t cave_end = (uint8_t)(y1 < c->h + 1 ? y1 : c->h + 1);
+  for (uint8_t y = (uint8_t)y0; y < cave_end; y++) {
     uint8_t k = y & 7;
     if (!k || y == (uint8_t)y0) {
       uint8_t l = HALF[HALF[HALF[y]]];
@@ -340,7 +347,8 @@ void gen_decorate(int x0, int z0, int x1, int z1, int y0, int y1, void (*fn)(int
       int r = h2(gx, gz, salt[3] ^ 0x33);
       int tx = (gx << 2) + (r & 3), tz = (gz << 2) + (r >> 2 & 3);
       if (tx < x0 - 2 || tx >= x1 + 2 || tz < z0 - 2 || tz >= z1 + 2) continue;
-      gen_column(tx, tz, &c);
+      world_column(tx, tz, &c);
+      if (c.h >= y1 || c.h + 10 < y0) continue;
       if (r >= tree_chance[c.biome] || c.h < SEA || c.h > WORLD_H - 12) continue;
       if (c.top != B_GRASS && c.top != B_GRASS_SNOWED && c.top != B_SAND) continue;
       if (cave_at(tx, c.h, tz)) continue;
