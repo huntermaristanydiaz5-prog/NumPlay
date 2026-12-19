@@ -78,7 +78,55 @@ static int fbm2(N2C *k, int x, int z, int sh, int s) {
   return (noise2(k, x, z, sh, s) * 2 + noise2(k + 1, x, z, sh - 1, s + 37) + 1) * 683 >> 11;
 }
 
+/* Distinct small realms share the normal coordinate/edit store. No second terrain buffer. */
+static int ab(int v) { return v<0?-v:v; }
+static void realm_col(int x,int z,Column *c,int r) {
+  int a=ab(x-(r==1?CINDER_X:SKY_X)), b=ab(z);
+  c->biome=BIOME_EXTREME_HILLS; c->depth=3;
+  c->top=B_STONE; c->filler=B_DIRT;
+  if(r==1) {
+    c->h=(a<=17 && b<=17)?24:17;
+    if (a>17 || b>17) c->h=15+(h2(x,z,salt[0])&3);
+  } else {
+    c->h=(a<=9 && b<=9)?32:(a<=6 && ab(z-23)<=6)?28:0;
+    /* little stepping islands between the two main islands */
+    if(a<=2 && z>=13 && z<=15)c->h=29;
+    c->top=B_SAND; c->filler=B_SAND;
+  }
+}
+static int realm_cell(int x,int y,int z,const Column*c,int r) {
+  int dx=x-(r==1?CINDER_X:SKY_X);
+  if(r==1) {
+    if(dx==0 && z==0 && y==25)return B_GOLD_BLOCK;
+    int a=ab(dx-10),b=ab(z-8);
+    if(a<=4 && b<=4) {
+      if(y==24)return B_BRICKS;
+      if(y==25 && a==0 && b==0)return B_DIAMOND_BLOCK;
+      if(y>=25 && y<=28 && (a==4 || b==4) && !(dx==10 && z==4 && y<28))return B_BRICKS;
+      if(y==29 && a==4 && b==4)return B_TORCH;
+    }
+    if(y==0)return B_BEDROCK;
+    if(y>c->h)return y<=18?B_LAVA:B_AIR;
+    if(y==c->h)return B_STONE;
+    if(y>=20 && (h3(x,y,z,salt[7])&31)==0)return B_GOLD_ORE;
+    return y>20?B_MOSSY_COBBLESTONE:B_STONE;
+  }
+  if(dx==0 && z==0 && y==33)return B_GOLD_BLOCK;
+  int a=ab(dx),b=ab(z-23);
+  if(a<=4 && b<=4) {
+    if(y==28 || y==33 || y==38)return B_STONE_BRICKS;
+    if(y>=29 && y<=37 && (a==4 || b==4) && !(dx==0 && z==19 && y<33))
+      return (y==31 || y==36) && (a+b==5)?B_GLASS:B_STONE_BRICKS;
+    if(y==29 && a==0 && b==0)return B_LAPIS_BLOCK;
+    /* compact stepped balcony on one side */
+    if(dx==3 && z==23 && y>=29 && y<=37)return B_STONE_BRICKS;
+  }
+  if(c->h && y<=c->h && y>=c->h-4)return y==c->h?B_SANDSTONE:B_STONE;
+  return B_AIR;
+}
+
 void gen_column(int x, int z, Column *c) {
+  int realm=realm_at(x); if(realm){realm_col(x,z,c,realm);return;}
   static N2C k[11];
   int cont = fbm2(k, x, z, 7, salt[0]);          /* land or sea (128-block lattice) */
   int hill = fbm2(k + 2, x, z, 6, salt[1]);      /* where the extreme hills rise */
@@ -179,6 +227,7 @@ static int ore_at(int x, int y, int z) {
 }
 
 int gen_cell(int x, int y, int z, const Column *c) {
+  int realm=realm_at(x); if(realm)return realm_cell(x,y,z,c,realm);
   int h = c->h;
   if (y == 0) return B_BEDROCK;
   if (y < 4 && (h3(x, y, z, salt[0]) & 3) >= y) return B_BEDROCK;
@@ -203,6 +252,7 @@ static const uint8_t SQ13[13] = {0, 1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 1
 
 /* gen_cell for levels [y0, y1) of a column, into out[0..y1 - y0) */
 void gen_cells(int x, int z, const Column *c, int y0, int y1, uint8_t *out) {
+  int realm=realm_at(x); if(realm){for(int y=y0;y<y1;y++) *out++=(uint8_t)realm_cell(x,y,z,c,realm);return;}
   static H3C hb, ho, hg;
   static int8_t ca[WORLD_H], cb[WORLD_H];
   /* An entirely above-ground slice needs neither caves nor ore hashes. */
@@ -340,6 +390,7 @@ static void tree(int x, int z, const Column *c, int kind, int r) {
 void gen_decorate(int x0, int z0, int x1, int z1, int y0, int y1, void (*fn)(int, int, int, int)) {
   put_fn = fn;
   rx0 = x0, rz0 = z0, rx1 = x1, rz1 = z1, ry0 = y0, ry1 = y1;
+  if (realm_at(x0) || realm_at(x1-1)) return;
   Column c;
   /* trees: the 4 x 4 squares whose tree could reach in (two blocks of leaves around a trunk) */
   for (int gz = (z0 - 2) >> 2; gz <= (z1 + 1) >> 2; gz++)
@@ -366,10 +417,29 @@ void gen_decorate(int x0, int z0, int x1, int z1, int y0, int y1, void (*fn)(int
       if (c.top == B_GRASS || c.top == B_GRASS_SNOWED) put(tx, c.h, tz, B_DIRT);
       tree(tx, tz, &c, kind, r2);
     }
+  /* A buried waystation east of the original spawn, stable across saves. */
+  int vx=pl.spawn_x+10,vz=pl.spawn_z;
+  if(x1>vx-4 && x0<=vx+4 && z1>vz-4 && z0<=vz+4) {
+    for(int z=vz-4;z<=vz+4;z++)for(int x=vx-4;x<=vx+4;x++) {
+      int a=ab(x-vx),b=ab(z-vz);
+      for(int y=19;y<=24;y++) {
+        int block=(y==19 || y==24 || a==4 || b==4)?B_STONE_BRICKS:B_AIR;
+        if(x==vx && z==vz && y==20)block=B_GOLD_BLOCK;
+        if(a==3 && b==3 && y==20)block=B_TORCH;
+        put(x,y,z,block);
+      }
+      if(x==vx && z==vz-3) {
+        Column c2;world_column(x,z,&c2);
+        for(int y=20;y<=c2.h;y++)put(x,y,z,B_AIR);
+        put(x+1,c2.h+1,z,B_MOSSY_COBBLESTONE);
+      }
+    }
+  }
 }
 
 /* the plant on top of a column (0: none) */
 int gen_plant(int x, int z, const Column *c) {
+  if(realm_at(x))return 0;
   int r = h2(x, z, salt[6] ^ 0x77);
   if (r > 90 || c->h < SEA) return 0;
   if (c->top == B_GRASS) {
