@@ -499,7 +499,9 @@ static void menu_layout(void) {
       break;
     case GUI_PAUSE:
       add_btn(w / 2 - 100, h / 4 + 8, 200, 1, BA_RESUME, "Back to Game");
-      strcpy(dist_label, view_dist == 8 ? "Render Distance: 8 blocks"
+      strcpy(dist_label, view_dist == 4 ? "Render Distance: 4 blocks"
+                         : view_dist == 6 ? "Render Distance: 6 blocks"
+                         : view_dist == 8 ? "Render Distance: 8 blocks"
                          : view_dist == 10 ? "Render Distance: 10 blocks" : "Render Distance: 13 blocks");
       add_btn(w / 2 - 100, h / 4 + 56, 200, 1, BA_DIST, dist_label);
       add_btn(w / 2 - 100, h / 4 + 104, 200, 1, BA_SAVE_QUIT, "Save and Quit to Title");
@@ -750,7 +752,8 @@ void gui_input(uint32_t keys, uint32_t pressed) {
     case BA_DONE: gui_close(); break;
     case BA_DIST:
       /* (fewer blocks seen: more pictures a second) */
-      view_dist = view_dist == 8 ? 10 : view_dist == 10 ? 13 : 8;
+      view_dist = view_dist == 4 ? 6 : view_dist == 6 ? 8 : view_dist == 8 ? 10 : view_dist == 10 ? 13 : 4;
+      render_stale = 1;
       options_save();
       menu_layout();
       shown = false;
