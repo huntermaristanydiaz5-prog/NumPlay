@@ -4,6 +4,7 @@
  * ticks for each with the right tool, 100 without), placing, falling, drowning, lava, and health coming back.
  * Fixed point: 4096 a block. */
 #include "nb.h"
+#include "draw.h"
 
 Player pl;
 
@@ -132,7 +133,7 @@ int ray_pick(int reach, int *hx, int *hy, int *hz, int *face) {
 }
 
 /* ---------------------------------------------------------------- items */
-int item_max(int id) { return id >= IT0 && (it_kind[id - IT0] & 15) ? 1 : 64; }
+int item_max(int id) { return id == I_GLIDER || (id >= IT0 && (it_kind[id - IT0] & 15)) ? 1 : 64; }
 int item_dur(int id) { return id >= IT0 ? it_dur[id - IT0] : 0; }
 
 int inv_add(int id, int n, int dmg) {
@@ -201,6 +202,7 @@ static void break_block(int x, int y, int z) {
     int tool = 0, tier = 0;
     if (h->id >= IT0) tool = it_kind[h->id - IT0] & 15, tier = it_kind[h->id - IT0] >> 4;
     int d = blk_drop[b];
+    if (realm_at(x)==1 && b==B_GOLD_ORE) d=I_ALLOY;
     if (b == B_GRAVEL && rnd(10) == 0) d = I_FLINT;
     if (b == B_LEAVES_OAK && rnd(5) == 0) d = I_APPLE;
     if ((b == B_LEAVES_OAK || b == B_LEAVES_BIRCH || b == B_LEAVES_SPRUCE) && d == 255 && rnd(4) == 0)
@@ -272,6 +274,197 @@ static void place(int x, int y, int z, int face) {
   if (!pl.mode && !--h->n) h->id = 0;
 }
 
+/* Three compact creatures, no per-cell entity or pathfinding allocation. */
+enum { M_GRAZER=1,M_WANDERER,M_EMBER,M_WYRM };
+typedef struct { int16_t x,z; uint8_t y,hp,kind; } Mob;
+static Mob mob[3];
+bool mobs_dirty;
+void mobs_reset(void) { memset(mob,0,sizeof mob); mobs_dirty=true; }
+static int abs_i(int a){return a<0?-a:a;}
+static bool mob_floor(int x,int y,int z){
+  if(!in_win(x,y,z)||!in_win(x,y+1,z)||!in_win(x,y-1,z))return false;
+  return world_get(x,y,z)==B_AIR && world_get(x,y+1,z)==B_AIR &&
+    (blk_flags[world_get(x,y-1,z)] & BF_SOLID);
+}
+static bool mob_visible(const Mob*m){
+  /* Centre-point occlusion with half-block sampling; no render depth map. */
+  fx dx=(fx)m->x*FX1+FX1/2-pl.x, dz=(fx)m->z*FX1+FX1/2-pl.z;
+  fx dy=(fx)m->y*FX1+FX1-pl.y-FX1*162/100;
+  int n=2*(abs_i(FXI(dx))+abs_i(FXI(dz))+abs_i(FXI(dy)))+2;
+  if(n>38)return false;
+  fx sx=dx/n,sy=dy/n,sz=dz/n, x=pl.x,y=pl.y+FX1*162/100,z=pl.z;
+  for(int i=1;i<n;i++){
+    x+=sx;y+=sy;z+=sz;
+    if(blk_flags[world_get(FXI(x),FXI(y),FXI(z))]&BF_SOLID)return false;
+  }
+  return true;
+}
+static bool mob_project(const Mob*m,int*cx,int*cy,int*w,int*h){
+  int dx=(int)(((fx)m->x*FX1+FX1/2-pl.x)>>4);
+  int dz=(int)(((fx)m->z*FX1+FX1/2-pl.z)>>4);
+  int dy=(int)(((fx)m->y*FX1+FX1-pl.y-FX1*162/100)>>4);
+  if(abs_i(dx)>view_dist*256||abs_i(dz)>view_dist*256||abs_i(dy)>view_dist*256)return false;
+  int s=fsin(pl.yaw),c=fcos(pl.yaw),sp=fsin((uint16_t)pl.pitch),cp=fcos((uint16_t)pl.pitch);
+  int ahead=(int)((-(int32_t)dx*s+(int32_t)dz*c)>>14);
+  int side=(int)((-(int32_t)dx*c-(int32_t)dz*s)>>14);
+  int dep=(int)(((int32_t)ahead*cp-(int32_t)dy*sp)>>14);
+  int up=(int)(((int32_t)ahead*sp+(int32_t)dy*cp)>>14);
+  if(dep<128 || dep>view_dist*256)return false;
+  *cx=160+(int)((int32_t)side*171/dep);*cy=120-(int)((int32_t)up*171/dep);
+  *h=(m->kind==M_GRAZER?220:m->kind==M_WYRM?500:360)*171L/dep;
+  if(*h>86)*h=86;if(*h<5)*h=5;
+  *w=m->kind==M_WYRM?*h*2:m->kind==M_GRAZER?*h*3/2:*h/2;
+  return *cx+*w/2>0&&*cx-*w/2<320&&*cy+*h/2>0&&*cy-*h/2<180;
+}
+void mobs_draw(void){
+  mobs_dirty=false;
+  canvas_screen();
+  for(int i=0;i<3;i++){
+    Mob*m=&mob[i];int x,y,w,h;
+    if(!m->hp||!mob_project(m,&x,&y,&w,&h)||!mob_visible(m))continue;
+    if(y+h/2>=180)continue;
+    int l=x-w/2,t=y-h/2;
+    uint8_t col=m->kind==M_GRAZER?C_DKYELLOW:m->kind==M_WANDERER?C_GREEN:m->kind==M_EMBER?C_YELLOW:C_DARK;
+    if(m->kind==M_GRAZER){
+      fill(l,t+h/4,w,h/2,col);fill(l+w*2/3,t,w/3,h/2,C_LIGHT);
+      fill(l+w/6,t+h*3/4,w/6,h/4,C_DARK);fill(l+w*2/3,t+h*3/4,w/6,h/4,C_DARK);
+    }else if(m->kind==M_WYRM){
+      fill(l,t+h/4,w/3,h/3,C_GRAY);fill(l+w*2/3,t+h/4,w/3,h/3,C_GRAY);
+      fill(l+w/3,t+h/3,w/3,h/2,col);fill(x-w/8,t,w/4,h/3,C_DARK);
+      fill(x-w/12,t+h/9,w/6,h/12,C_RED);
+    }else{
+      fill(l+w/5,t,w*3/5,h/4,col);
+      fill(l,t+h/4,w,h/2,col);
+      fill(l+w/6,t+h*3/4,w/4,h/4,C_DARK);fill(l+w*3/5,t+h*3/4,w/4,h/4,C_DARK);
+      fill(x-w/6,t+h/10,w/3,h/12,C_BLACK);
+    }
+    if(m->kind!=M_GRAZER){
+      int max=m->kind==M_WYRM?30:m->kind==M_EMBER?12:10;
+      fill(l,t-5,w,3,C_BLACK);fill(l,t-5,w*m->hp/max,2,C_RED);
+    }
+  }
+}
+static void spawn_creature(Mob*m,int k){
+  int px=FXI(pl.x),pz=FXI(pl.z);
+  for(int j=0;j<10;j++){
+    int x=px+rnd(13)-6,z=pz+rnd(13)-6;
+    if(abs_i(x-px)+abs_i(z-pz)<4)continue;
+    if(!in_win(x,FXI(pl.y),z))continue;
+    int y=world_top(x,z);
+    if(!mob_floor(x,y,z) || abs_i(y-FXI(pl.y))>4)continue;
+    if(k==M_WYRM || k==M_EMBER) {
+      if(in_win(x,y+2,z) && world_get(x,y+2,z)==B_AIR)y++;
+    }
+    *m=(Mob){x,z,(uint8_t)y,k==M_WYRM?30:k==M_EMBER?12:k==M_GRAZER?5:10,k};
+    mobs_dirty=true;return;
+  }
+}
+static void mobs_tick(void){
+  if(world_busy() || (world_time&15))return;
+  int px=FXI(pl.x),pz=FXI(pl.z),py=FXI(pl.y),r=realm_at(px);
+  for(int i=0;i<3;i++){
+    Mob*m=&mob[i];
+    if(m->hp && (!in_win(m->x,m->y,m->z)||abs_i(m->x-px)+abs_i(m->z-pz)>14)){m->hp=0;mobs_dirty=true;}
+    if(!m->hp){
+      if(r==2){if(i==0 && !(pl.adventure&1))spawn_creature(m,M_WYRM);}
+      else if(r==1){if(i==0 || (i==1 && abs_i(px-CINDER_X-10)<10))spawn_creature(m,M_EMBER);}
+      else if(i==0 || i==1)spawn_creature(m,M_GRAZER);
+      else if(world_time%24000>11500)spawn_creature(m,M_WANDERER);
+      continue;
+    }
+    int dx=px-m->x,dz=pz-m->z,dist=abs_i(dx)+abs_i(dz);
+    if(m->kind!=M_GRAZER && dist<=(m->kind==M_EMBER?3:2) && abs_i(m->y-py)<=2 && mob_visible(m)){
+      if(!pl.mode)player_hurt(m->kind==M_WYRM?3:m->kind==M_EMBER?2:1);
+      continue;
+    }
+    int x=m->x,z=m->z;
+    if(m->kind==M_GRAZER){if(rnd(3))continue;if(rnd(2))x+=rnd(3)-1;else z+=rnd(3)-1;}
+    else if(abs_i(dx)>=abs_i(dz))x+=(dx>0)-(dx<0);else z+=(dz>0)-(dz<0);
+    if(x==px&&z==pz)continue;
+    int y=m->y;
+    if(m->kind==M_WYRM || m->kind==M_EMBER){
+      int target=py+(m->kind==M_WYRM?1:0);
+      if(y<target)y++;else if(y>target)y--;
+      if(!in_win(x,y,z)||world_get(x,y,z)!=B_AIR||world_get(x,y+1,z)!=B_AIR)continue;
+    }else if(!mob_floor(x,y,z)){
+      if(mob_floor(x,y+1,z))y++;
+      else if(mob_floor(x,y-1,z))y--;
+      else continue;
+    }
+    if(x!=m->x||z!=m->z||y!=m->y){m->x=x;m->z=z;m->y=(uint8_t)y;mobs_dirty=true;}
+  }
+}
+static bool mob_attack(void){
+  int best=-1,dist=99;
+  for(int i=0;i<3;i++){
+    Mob*m=&mob[i];int x,y,w,h;
+    if(!m->hp)continue;
+    int d=abs_i(m->x-FXI(pl.x))+abs_i(m->z-FXI(pl.z))+abs_i(m->y-FXI(pl.y));
+    if(d>5||d>=dist||!mob_project(m,&x,&y,&w,&h)||abs_i(x-160)>w/2||abs_i(y-120)>h/2||!mob_visible(m))continue;
+    best=i;dist=d;
+  }
+  if(best<0)return false;
+  Mob*m=&mob[best];int id=held()->id;
+  int dmg=id>=IT0?it_dmg[id-IT0]:1;
+  if(pl.mode)dmg=30;
+  if(dmg>=m->hp){
+    m->hp=0;
+    if(!pl.mode){
+      if(m->kind==M_GRAZER){inv_add(I_RATION,1,0);gui_message("Field ration collected");}
+      else if(m->kind==M_EMBER){inv_add(I_EMBER,1,0);gui_message("Ember seal collected");xp_add(3);}
+      else if(m->kind==M_WYRM){pl.adventure|=1;xp_add(20);gui_message("Wyrm defeated! Use return gate");}
+      else {inv_add(I_COAL,1,0);xp_add(2);}
+    } else if(m->kind==M_WYRM)pl.adventure|=1;
+  }else m->hp-=dmg;
+  wear();pl.swing=6;mobs_dirty=true;return true;
+}
+static bool take_item(int id){
+  for(int i=0;i<36;i++)if(pl.inv[i].id==id && pl.inv[i].n){
+    if(!--pl.inv[i].n)pl.inv[i]=(Stack){0};return true;
+  }
+  return false;
+}
+static void travel(int r){
+  int x=r==1?CINDER_X:r==2?SKY_X:pl.spawn_x,z=r?-3:pl.spawn_z;
+  int y=r==1?25:r==2?33:pl.spawn_y;
+  pl.x=(fx)x*FX1+FX1/2;pl.y=(fx)y*FX1;pl.z=(fx)z*FX1+FX1/2;
+  pl.vx=pl.vy=pl.vz=0;pl.fall_from=-1;pl.flying=false;pl.yaw=0;pl.pitch=0;
+  pl.hit_face=-1;pl.break_ticks=0;pl.hurt_time=10;
+  mobs_reset();world_center(x,y,z,true);render_sky_palette();render_stale=1;
+  gui_message(r==1?"Cinder Depths":r==2?"Sky Expanse":"Returned to surface");
+}
+static bool gate_use(int b){
+  int r=realm_at(FXI(pl.x)),x=pl.hit_x,z=pl.hit_z,y=pl.hit_y;
+  if(r==0 && ((b==B_GOLD_BLOCK && x==pl.spawn_x+10 && z==pl.spawn_z && y==20) || b==B_OBSIDIAN)){
+    if(b==B_OBSIDIAN && !pl.mode && held()->id!=I_GOLD_INGOT)return false;
+    if(b==B_OBSIDIAN && !pl.mode)take_item(I_GOLD_INGOT);
+    travel(1);return true;
+  }
+  if(r && b==B_GOLD_BLOCK && z==0 && x==(r==1?CINDER_X:SKY_X)){
+    if(r==2 && (pl.adventure&1) && !(pl.adventure&4)){
+      if(inv_add(I_GLIDER,1,0)){gui_message("Make room for your glider");return true;}
+      pl.adventure|=4;gui_message("Sky glider collected!");return true;
+    }
+    travel(0);return true;
+  }
+  if(r==1 && b==B_DIAMOND_BLOCK && x==CINDER_X+10 && z==8){
+    if(!pl.mode&&!take_item(I_EMBER)){gui_message("An ember seal opens this gate");return true;}
+    travel(2);return true;
+  }
+  if(r==2 && b==B_LAPIS_BLOCK && x==SKY_X && z==23){
+    if(!(pl.adventure&1)&&!pl.mode){gui_message("Defeat the sky wyrm first");return true;}
+    if(!(pl.adventure&2) && !inv_add(I_ALLOY,1,0)){pl.adventure|=2;gui_message("Sky vault treasure collected");}
+    else gui_message("Vault already claimed or bag full");
+    return true;
+  }
+  if(b==B_IRON_BLOCK && (held()->id==I_DIAMOND_SWORD || held()->id==I_DIAMOND_PICKAXE)){
+    if(!pl.mode&&!take_item(I_ALLOY)){gui_message("Need cinder alloy for upgrade");return true;}
+    held()->id=held()->id==I_DIAMOND_SWORD?I_ALLOY_BLADE:I_ALLOY_PICK;held()->dmg=0;
+    gui_message("Alloy upgrade complete");return true;
+  }
+  return false;
+}
+
 /* A small orchard: oak saplings planted in survival can mature into harvestable shrubs.
  * One growth at most per interval; reuse the edit log, without allocating a crop map. */
 static bool orchard_soil(int x, int y, int z) {
@@ -296,9 +489,10 @@ static void orchard_tick(void) {
 }
 static void use(void) {
   Stack *h = held();
-  if (!pl.mode && h->id == I_APPLE && h->n) {
+  if (!pl.mode && (h->id == I_APPLE || h->id == I_RATION) && h->n) {
     if (pl.food < 20) {
-      pl.food = pl.food > 15 ? 20 : pl.food + 5;
+      int gain=h->id==I_RATION?8:5;
+      pl.food = pl.food+gain>20?20:pl.food+gain;
       if (!--h->n) *h = (Stack){0};
       pl.swing = 6;
       gui_message("Energy restored");
@@ -308,6 +502,7 @@ static void use(void) {
   if (pl.hit_face < 0) return;
   int b = world_get(pl.hit_x, pl.hit_y, pl.hit_z);
   if (!pl.sneaking) {
+    if(gate_use(b))return;
     if (!pl.mode && b == B_LEAVES_OAK &&
         world_edited(pl.hit_x, pl.hit_y, pl.hit_z) &&
         orchard_soil(pl.hit_x, pl.hit_y, pl.hit_z)) {
@@ -337,7 +532,8 @@ void player_spawn(void) {
   pl.y = (fx)pl.spawn_y * FX1;
   pl.vx = pl.vy = pl.vz = 0;
   pl.health = 20, pl.air = 300, pl.dead = false, pl.fall_from = -1;
-  pl.food = 20; pl.effort = 0; pl.regen = 0;
+  pl.food = 20; pl.effort = 0; pl.regen = 0; pl.hurt_time=0;
+  mobs_reset();
   pl.hit_face = -1;
   pl.break_ticks = 0;
 }
@@ -404,6 +600,10 @@ void player_tick(uint32_t keys, uint32_t pressed) {
     }
     move(pl.vx, pl.vy, pl.vz);
     pl.vy = (pl.vy - C(0.08)) * 4014 / 4096;
+    if(held()->id==I_GLIDER && (keys & K_JUMP) && !pl.on_ground && pl.vy< -C(0.06)){
+      pl.vy=-C(0.06);pl.fall_from=-1;
+      move_flying(st,fw,C(0.12));
+    }
     int fr = pl.on_ground ? 2236 : 3727;   /* 0.546, 0.91 */
     pl.vx = pl.vx * fr / 4096, pl.vz = pl.vz * fr / 4096;
   }
@@ -423,6 +623,7 @@ void player_tick(uint32_t keys, uint32_t pressed) {
   } else pl.air = 300;
   if (pl.in_lava && !(world_time & 7)) player_hurt(4);
   if (pl.y < -FX1 * 8) player_hurt(4);
+  if (realm_at(FXI(pl.x))==2 && pl.y<FX1*3){travel(0);return;}
   if (!pl.mode) {
     /* Walking and mining drain slowly; sprinting drains faster. No idle drain. */
     if (pl.food && (fw || st || (keys & K_ATTACK))) {
@@ -434,6 +635,7 @@ void player_tick(uint32_t keys, uint32_t pressed) {
     } else pl.regen = 0;
     orchard_tick();
   }
+  mobs_tick();
   /* the block looked at */
   int hx = 0, hy = 0, hz = 0, hf = -1;
   int hb = ray_pick(pl.mode ? FX1 * 5 : FX1 * 9 / 2, &hx, &hy, &hz, &hf);
@@ -442,7 +644,9 @@ void player_tick(uint32_t keys, uint32_t pressed) {
   pl.hit_x = hx, pl.hit_y = hy, pl.hit_z = hz, pl.hit_face = hf;
   /* mining: hold 2nd */
   if (last_attack) last_attack--;
-  if ((keys & K_ATTACK) && hf >= 0) {
+  if ((keys & K_ATTACK) && !last_attack && mob_attack()) {
+    last_attack=10;pl.break_ticks=0;
+  } else if ((keys & K_ATTACK) && hf >= 0) {
     if (!pl.swing) pl.swing = 6;
     int t = break_time(hb);
     if (t >= 0 && !last_attack) {
