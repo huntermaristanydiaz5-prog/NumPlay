@@ -186,7 +186,7 @@ static void wear(void) {
 
 static void break_block(int x, int y, int z) {
   if (!in_win(x, y, z)) return;
-  if (!edits_room(1)) { gui_message("World edit limit reached"); return; }
+  if (!world_can_edit(x, y, z)) { gui_message("World edit limit reached"); return; }
   int b = world_get(x, y, z);
   if (b == B_CHEST || b == B_FURNACE || b == B_FURNACE_LIT) {
     Tile *t = tile_at(x, y, z);
@@ -202,12 +202,13 @@ static void break_block(int x, int y, int z) {
     if (h->id >= IT0) tool = it_kind[h->id - IT0] & 15, tier = it_kind[h->id - IT0] >> 4;
     int d = blk_drop[b];
     if (b == B_GRAVEL && rnd(10) == 0) d = I_FLINT;
-    if ((b == B_LEAVES_OAK) && rnd(200) == 0) d = I_APPLE;
-    if ((b == B_LEAVES_OAK || b == B_LEAVES_BIRCH || b == B_LEAVES_SPRUCE) && d == 255 && rnd(20) == 0)
+    if (b == B_LEAVES_OAK && rnd(5) == 0) d = I_APPLE;
+    if ((b == B_LEAVES_OAK || b == B_LEAVES_BIRCH || b == B_LEAVES_SPRUCE) && d == 255 && rnd(4) == 0)
       d = b == B_LEAVES_OAK ? B_SAPLING_OAK : b == B_LEAVES_BIRCH ? B_SAPLING_BIRCH : B_SAPLING_SPRUCE;
     if (d != 255 && can_harvest(b, tool, tier)) {
       int n = b == B_LAPIS_ORE ? 4 + rnd(5) : b == B_REDSTONE_ORE ? 4 + rnd(2) : 1;
       inv_add(d, n, 0);
+      if (b == B_COAL_ORE || b == B_LAPIS_ORE || b == B_REDSTONE_ORE || b == B_DIAMOND_ORE) xp_add(1);
     }
     wear();
   }
@@ -218,7 +219,7 @@ static void break_block(int x, int y, int z) {
     int a = world_get(x, k, z);
     if (a != B_SAND && a != B_GRAVEL) break;
     /* Both changes must fit; otherwise leave the falling block intact. */
-    if (!in_win(x, k, z) || !edits_room(2)) break;
+    if (!world_can_edit(x, k, z) || !world_can_edit(x, k - 1, z)) break;
     world_set(x, k, z, B_AIR);
     world_set(x, k - 1, z, a);
   }
@@ -253,7 +254,7 @@ static void place(int x, int y, int z, int face) {
         (fx)nz * FX1 < z1 && (fx)(nz + 1) * FX1 > z0)
       return;
   }
-  if (!edits_room(1)) {
+  if (!world_can_edit(nx, ny, nz)) {
     gui_message("World edit limit reached");
     return;
   }
@@ -271,10 +272,52 @@ static void place(int x, int y, int z, int face) {
   if (!pl.mode && !--h->n) h->id = 0;
 }
 
+/* A small orchard: oak saplings planted in survival can mature into harvestable shrubs.
+ * One growth at most per interval; reuse the edit log, without allocating a crop map. */
+static bool orchard_soil(int x, int y, int z) {
+  int b = world_get(x, y - 1, z);
+  return b == B_GRASS || b == B_DIRT || b == B_GRASS_SNOWED;
+}
+static void orchard_tick(void) {
+  if (pl.mode || (world_time & 511) || world_busy()) return;
+  for (unsigned i = 0; i < n_edits; i++) {
+    const Edit *e = &edits[i];
+    if (e->b != B_SAPLING_OAK) continue;
+    int x = e->x, y = e->y, z = e->z;
+    if (!in_win(x, y, z) || y <= win_y || world_get(x, y, z) != B_SAPLING_OAK ||
+        !orchard_soil(x, y, z) || (world_light(x, y, z) & 15) < 10) continue;
+    /* Do not grow a solid shrub through the player. */
+    if (FXI(pl.x - W2) <= x && FXI(pl.x + W2) >= x &&
+        FXI(pl.y) <= y && FXI(pl.y + BOX_H) >= y &&
+        FXI(pl.z - W2) <= z && FXI(pl.z + W2) >= z) continue;
+    world_set(x, y, z, B_LEAVES_OAK);
+    break;
+  }
+}
 static void use(void) {
+  Stack *h = held();
+  if (!pl.mode && h->id == I_APPLE && h->n) {
+    if (pl.food < 20) {
+      pl.food = pl.food > 15 ? 20 : pl.food + 5;
+      if (!--h->n) *h = (Stack){0};
+      pl.swing = 6;
+      gui_message("Energy restored");
+    } else gui_message("Energy full");
+    return;
+  }
   if (pl.hit_face < 0) return;
   int b = world_get(pl.hit_x, pl.hit_y, pl.hit_z);
   if (!pl.sneaking) {
+    if (!pl.mode && b == B_LEAVES_OAK &&
+        world_edited(pl.hit_x, pl.hit_y, pl.hit_z) &&
+        orchard_soil(pl.hit_x, pl.hit_y, pl.hit_z)) {
+      if (inv_add(I_APPLE, 1, 0)) { gui_message("Inventory full"); return; }
+      world_set(pl.hit_x, pl.hit_y, pl.hit_z, B_SAPLING_OAK);
+      xp_add(2);
+      pl.swing = 6;
+      gui_message("Orchard harvested");
+      return;
+    }
     if (b == B_CRAFTING_TABLE) { gui_open(GUI_CRAFTING); return; }
     if (b == B_FURNACE || b == B_FURNACE_LIT || b == B_CHEST) {
       extern Tile *gui_tile;
@@ -294,6 +337,7 @@ void player_spawn(void) {
   pl.y = (fx)pl.spawn_y * FX1;
   pl.vx = pl.vy = pl.vz = 0;
   pl.health = 20, pl.air = 300, pl.dead = false, pl.fall_from = -1;
+  pl.food = 20; pl.effort = 0; pl.regen = 0;
   pl.hit_face = -1;
   pl.break_ticks = 0;
 }
@@ -319,7 +363,7 @@ void player_tick(uint32_t keys, uint32_t pressed) {
   }
   if (pl.fwd_tap) pl.fwd_tap--;
   if ((keys & K_SPRINT) && fw > 0 && !pl.sneaking) pl.sprinting = true;
-  if (fw <= 0 || pl.sneaking) pl.sprinting = false;
+  if (fw <= 0 || pl.sneaking || (!pl.mode && pl.food < 3)) pl.sprinting = false;
   /* flying: jump twice in Creative */
   if (pl.mode && (pressed & K_JUMP)) {
     if (pl.jump_wait > 0) pl.flying = !pl.flying, pl.jump_wait = 0, pl.vy = 0;
@@ -379,7 +423,17 @@ void player_tick(uint32_t keys, uint32_t pressed) {
   } else pl.air = 300;
   if (pl.in_lava && !(world_time & 7)) player_hurt(4);
   if (pl.y < -FX1 * 8) player_hurt(4);
-  if (!pl.mode && pl.health < 20 && pl.health > 0 && ++pl.regen >= 80) pl.health++, pl.regen = 0;
+  if (!pl.mode) {
+    /* Walking and mining drain slowly; sprinting drains faster. No idle drain. */
+    if (pl.food && (fw || st || (keys & K_ATTACK))) {
+      pl.effort += pl.sprinting ? 4 : 1;
+      if (pl.effort >= 600) { pl.effort -= 600; pl.food--; }
+    }
+    if (pl.food >= 12 && pl.health < 20 && pl.health > 0) {
+      if (++pl.regen >= 120) { pl.health++; pl.regen = 0; pl.food--; }
+    } else pl.regen = 0;
+    orchard_tick();
+  }
   /* the block looked at */
   int hx = 0, hy = 0, hz = 0, hf = -1;
   int hb = ray_pick(pl.mode ? FX1 * 5 : FX1 * 9 / 2, &hx, &hy, &hz, &hf);
