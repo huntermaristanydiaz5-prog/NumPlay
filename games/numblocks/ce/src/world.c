@@ -23,8 +23,16 @@ static void col_unpack(const CCol *k, Column *c) {
 }
 int win_x, win_z, win_y;
 uint32_t world_seed;
+#ifdef __ez80__
+/* Fixed edit storage: no OS-variable creation, resizing or relocation while playing. */
+#define CE_EDIT_CAP 512
+static Edit ce_edits[CE_EDIT_CAP];
+Edit *edits = ce_edits;
+unsigned n_edits, max_edits = CE_EDIT_CAP;
+#else
 Edit *edits;
 unsigned n_edits, max_edits;
+#endif
 /* where the window is going: world_step() moves it there a row (or a level) at a time */
 static int want_x, want_z, want_y;
 
@@ -75,24 +83,29 @@ static unsigned edit_find(int x, int y, int z, bool *found) {
 }
 bool edits_room(unsigned n) {
   if (n_edits + n <= max_edits) return true;
+#ifdef __ez80__
+  return false;
+#else
   unsigned want = (n_edits + n + 255) & ~255u;
   Edit *e = plat_grow(edits, want * sizeof(Edit));
   if (!e) return false;
   edits = e, max_edits = want;
   return true;
+#endif
 }
-static void edit_log(int x, int y, int z, int b) {
+static bool edit_log(int x, int y, int z, int b) {
   bool found;
   unsigned i = edit_find(x, y, z, &found);
   /* back to what the terrain had there: no need to keep it (the terrain, not trees: those are kept) */
   if (found) {
     edits[i].b = (uint8_t)b;
-    return;
+    return true;
   }
-  if (!edits_room(1)) return;
+  if (!edits_room(1)) return false;
   memmove(&edits[i + 1], &edits[i], (n_edits - i) * sizeof(Edit));
   edits[i] = (Edit){(int16_t)x, (int16_t)z, (uint8_t)y, (uint8_t)b};
   n_edits++;
+  return true;
 }
 
 /* ---------------------------------------------------------------- light */
@@ -469,7 +482,7 @@ void world_set(int x, int y, int z, int b) {
   uint16_t i = (uint16_t)WI(x, y, z);
   int old = wblk[i];
   if (old == b) return;
-  edit_log(x, y, z, b);
+  if (!edit_log(x, y, z, b)) return;
   wblk[i] = (uint8_t)b;
   /* light: take away what came through or from here, then spread it again */
   int c = CI(x, z), top = wtop[c], ntop = top;
