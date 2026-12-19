@@ -24,7 +24,7 @@ uint32_t stat_faces, stat_spans, stat_px, stat_cells;
 #ifdef HOST
 extern unsigned long st_cols, st_list, st_frus, st_cov, st_culled;
 #endif
-int view_dist = 8;
+int view_dist = 4;
 uint8_t render_stale = 1;   /* rbuf no longer the last picture (its memory used for something else, the world changed) */
 uint32_t world_time;
 int crack_stage = -1;
@@ -544,6 +544,9 @@ __attribute__((noinline)) static void cell(uint8_t b, int X, int Y, int Z, int f
 #define NB_SPLIT2 2
 #endif
   int split = zmin < (int)(Q1 / 2) ? NB_SPLIT4 : zmin < (int)(2 * Q1) ? NB_SPLIT2 : 1;
+  /* At short view distances favor frame time over perspective subdivision. */
+  if (view_dist <= 6 && split > 2) split = 2;
+  if (view_dist <= 4 && zmin >= (int)(Q1 / 2)) split = 1;
   const uint8_t *bt = &blk_tex[0][0] + blk_tex_off[b];
   uint8_t m = blk_model[b], tint = blk_tint[b];
   if (m == M_CROSS || m == M_TORCH) {
