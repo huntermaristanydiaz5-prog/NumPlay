@@ -38,5 +38,19 @@ jobs:
         run: |
           export CEDEV="$HOME/toolchains/ti84ce"
           export PATH="$CEDEV/bin:$PATH"
+          make -C tools/ce_emu "$HOME/Documents/Assets/toolchains/ce-src/cemu/.ce_emu_d7679d04c44741359b1f3a0444ff4eea99c34369"
+          make -s -j4 -C tools/ce_emu
           bin=games/undertale/build/ti84ce/undertale/bin
           python3 tools/ce_emu.py "$bin/UNDERTAL.8xp" "$bin"/*.8xv --keys "2400-2600:2nd,5000-5100:2nd" --ms 8000 --shots 1800,4000,7500 --out shots
+      - name: Save test images
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ce-test-images
+          path: shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Undertale-CE-test
+          path: |
+            games/undertale/build/ti84ce/undertale/bin/UNDERTAL.8xp
+            games/undertale/build/ti84ce/undertale/bin/*.8xv
