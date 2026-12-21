@@ -72,7 +72,7 @@ static int make_room(uint32_t n) {
 const uint8_t *blk_get(int id) {
   if (!ready) init();
   const uint8_t *s = section(SEC_BLOCKS);
-  if (id < 0 || id >= (int)rd32(s)) return NULL;
+  if (id < 0 || id >= MAX_BLOCKS || id >= (int)rd32(s)) return NULL;
   if (where[id] != NONE) {
     In *b = &in[where[id]];
     b->used = frame_no;
@@ -81,6 +81,10 @@ const uint8_t *blk_get(int id) {
   const uint8_t *e = s + 12 + 8 * id;
   uint32_t off = rd32(e), size = rd32(e + 4);
   uint32_t next = id + 1 < (int)rd32(s) ? rd32(e + 8) : 0;
+#ifdef __TICE__
+  if (!next) next = rd32(ut_bin+8+4*SEC_VIEWS)-rd32(ut_bin+8+4*SEC_BLOCKS);
+  if (next<=off || next-off>60000UL) return NULL;
+#endif
   int k = make_room(size);
   if (k < 0) return NULL;
   In *b = &in[k];
@@ -88,7 +92,12 @@ const uint8_t *blk_get(int id) {
   where[id] = (uint8_t)k;
   SizeT out = size, src = next ? next - off : (SizeT)~(SizeT)0;
   ELzmaStatus st;
-  LzmaDecode(arena + b->off, &out, s + off, &src, s + 4, LZMA_PROPS_SIZE, LZMA_FINISH_ANY, &st, &alloc);
+  const uint8_t *input = record_at(SEC_BLOCKS, off);
+  if (!input || LzmaDecode(arena + b->off, &out, input, &src, s + 4, LZMA_PROPS_SIZE,
+                          LZMA_FINISH_ANY, &st, &alloc) != SZ_OK || out != size) {
+    drop(k);
+    return NULL;
+  }
   blk_unpacked++, unpacked_now++;
   return arena + b->off;
 }
