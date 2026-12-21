@@ -24,7 +24,11 @@ int main(void) {
   static uint16_t band[SCREEN_W * GFX_BAND];   /* (here: on the stack, out of the RAM apps get) */
   gfx_set_band_memory(band);
   plat_begin();
+#ifdef __TICE__
+  if (!ut_mount()) return plat_end();
+#else
   ut_bin = ut_data;
+#endif
   game_init();
   uint32_t next = plat_millis() * 3;   /* in thirds of a millisecond: 100 per frame, as the game's 30 a second */
   while (g_running) {
