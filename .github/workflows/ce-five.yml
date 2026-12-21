@@ -1,0 +1,40 @@
+name: CE five game ports
+on:
+  push:
+    branches: [ce-five-ports]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        game: [isaac, catninja, fnaf2, fnaf3, polytrack]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install CE toolchain
+        run: bash platform/ti84ce/toolchain.sh "$HOME/toolchains/ti84ce"
+      - name: Pack Isaac assets
+        if: matrix.game == 'isaac'
+        run: |
+          export PATH="$HOME/toolchains/ti84ce/bin:$PATH"
+          python3 games/isaac/tools/ce_assets.py games/isaac/src/data.bin games/isaac/build/ti84ce/isaac/bin
+      - name: Compile original game
+        run: |
+          set -o pipefail
+          make -C "games/${{ matrix.game }}" port TARGET=ti84ce CEDEV="$HOME/toolchains/ti84ce" Q= 2>&1 | tee build-ce.log
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ce-${{ matrix.game }}
+          path: |
+            build-ce.log
+            games/${{ matrix.game }}/build/ti84ce/**/bin/*.8xp
+            games/${{ matrix.game }}/build/ti84ce/**/bin/*.8xv
+            games/${{ matrix.game }}/build/ti84ce/**/bin/*.map
+            games/${{ matrix.game }}/ce/bin/*.8xp
+            games/${{ matrix.game }}/ce/bin/*.8xv
