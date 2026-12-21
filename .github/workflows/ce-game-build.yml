@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        game: [numblocks, isaac]
+        game: [numblocks, isaac, starling]
     steps:
       - uses: actions/checkout@v4
       - name: Install CE toolchain
@@ -25,7 +25,12 @@ jobs:
       - name: Compile original game
         run: |
           set -o pipefail
-          make -C "games/${{ matrix.game }}" port TARGET=ti84ce CEDEV="$HOME/toolchains/ti84ce" Q= 2>&1 | tee build-ce.log
+          if [ "${{ matrix.game }}" = starling ]; then
+            export PATH="$HOME/toolchains/ti84ce/bin:$PATH"
+            make -C games/starling/ce 2>&1 | tee build-ce.log
+          else
+            make -C "games/${{ matrix.game }}" port TARGET=ti84ce CEDEV="$HOME/toolchains/ti84ce" Q= 2>&1 | tee build-ce.log
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
