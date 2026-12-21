@@ -20,10 +20,16 @@ jobs:
       - run: python3 platform/ti84ce/hk_ut/ut_events.py games/undertale/src
       - name: Compile Undertale and check CE memory limits
         run: make -C games/${{ matrix.game }} port TARGET=ti84ce CEDEV="$HOME/toolchains/ti84ce" Q=
+      - name: Measure linked sections and archive files
+        if: always()
+        run: |
+          cd games/undertale/build/ti84ce/undertale/bin
+          grep -E '^\.(text|rodata|data|bss|header|init)\s' *.map || true
+          wc -c *.8xv
       - uses: actions/upload-artifact@v4
         with:
           name: ce-undertale-experimental
           if-no-files-found: error
           path: |
             games/undertale/build/ti84ce/undertale/bin/*.8xp
-            games/undertale/build/ti84ce/undertale/bin/UTREC*.8xv
+            games/undertale/build/ti84ce/undertale/bin/*.8xv
