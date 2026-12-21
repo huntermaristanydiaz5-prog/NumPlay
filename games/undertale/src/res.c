@@ -4,6 +4,38 @@
 #include "res.h"
 
 const uint8_t *ut_bin;
+#ifdef __TICE__
+#include <fileioc.h>
+#include <string.h>
+#include "ut_offsets.h"
+static const uint8_t *pages[UT_PAGES];
+
+bool ut_mount(void) {
+  char name[] = "UTREC00";
+  for (unsigned i=0; i<UT_PAGES; ++i) {
+    name[5]='0'+i/10;
+    name[6]='0'+i%10;
+    uint8_t h=ti_Open(name,"r");
+    if (!h) return false;
+    pages[i]=(ti_IsArchived(h) && ti_GetSize(h)==starts[i+1]-starts[i]) ? ti_GetDataPtr(h) : NULL;
+    ti_Close(h);
+    if (!pages[i]) return false;
+  }
+  ut_bin=pages[0];
+  return !memcmp(ut_bin,"UTD1",4) && rd32(ut_bin+4)==11;
+}
+
+const uint8_t *ut_at(uint32_t off) {
+  if (off >= starts[UT_PAGES]) return NULL;
+  unsigned lo=0, hi=UT_PAGES;
+  while (hi-lo>1) {
+    unsigned mid=(lo+hi)/2;
+    if (starts[mid]<=off) lo=mid;
+    else hi=mid;
+  }
+  return pages[lo]+(unsigned)(off-starts[lo]);
+}
+#endif
 
 int spr_frames(uint16_t spr) {
   const uint8_t *s = section(SEC_SPRITES);
@@ -61,8 +93,8 @@ void room_info(int room, RoomInfo *r) {
   r->x = rds16(p), r->y = rds16(p + 2), r->w = rds16(p + 4), r->h = rds16(p + 6);
   r->gx = rds16(p + 8), r->gy = rds16(p + 10);
   r->gcols = rd16(p + 12), r->grows = rd16(p + 14);
-  r->grid = section(SEC_GRID) + rd32(p + 16);
-  r->coll = section(SEC_COLL) + rd32(p + 20);
+  r->grid = record_at(SEC_GRID, rd32(p + 16));
+  r->coll = record_at(SEC_COLL, rd32(p + 20));
   r->cw = rd16(p + 24), r->ch = rd16(p + 26);
   r->area = p[28], r->flags = p[29];
   r->name = rd16(p + 30);
