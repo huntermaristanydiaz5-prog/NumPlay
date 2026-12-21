@@ -26,8 +26,13 @@ for s in range(5):
         records=[data[start+4+i*stride:start+4+(i+1)*stride] for i in range(n)]
     tables.append([add(r) for r in records])
 index=bytearray(b"ISC1"+struct.pack("<I",len(chunks)))
+offset=48
 for t in tables:
-    index.extend(struct.pack("<II",len(t),48+4*sum(len(x) for x in tables[:tables.index(t)])))
+    index.extend(struct.pack("<II",len(t),offset))
+    offset+=4*len(t)
+for records in tables:
+    for loc in records:
+        assert (loc>>16)<len(chunks) and (loc&65535)<len(chunks[loc>>16])
 for t in tables:
     for loc in t: index.extend(struct.pack("<I",loc))
 assert len(index)<=60000
