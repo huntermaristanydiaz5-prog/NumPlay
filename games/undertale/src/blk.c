@@ -9,7 +9,13 @@
 #define MAX_BLOCKS 4096     /* (tools/pack.py's) */
 #define NONE 0xFF
 
+#ifdef __TICE__
+#include <sys/lcd.h>
+#define arena ((uint8_t *)lcd_Ram + 320UL * 240UL)
+_Static_assert(ARENA <= 320UL * 240UL, "cache exceeds spare LCD page");
+#else
 static uint8_t arena[ARENA] __attribute__((aligned(4)));
+#endif
 typedef struct {
   uint16_t id, used;        /* the block, the frame it was last used in */
   uint32_t off, size;       /* where it is in the arena */
