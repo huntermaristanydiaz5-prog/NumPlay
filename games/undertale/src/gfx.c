@@ -365,7 +365,7 @@ static void rast_tiles(const Item *it, int by0, int by1) {
       int tcol = gx >= 0 ? gx / 20 : -1, tx = gx >= 0 ? gx % 20 : 0;
       int n = 20 - tx;
       if (x + n > rx1) n = rx1 - x;
-      uint16_t id = tcol >= 0 && tcol < r->gcols ? rd16(r->grid + 2 * (trow * r->gcols + tcol)) : 0xFFFF;
+      uint16_t id = tcol >= 0 && tcol < r->gcols ? rd16(ut_row(r->grid, trow, 2*r->gcols) + 2*tcol) : 0xFFFF;
       if (id != 0xFFFF) {
         Tile t;
         tile_get(id, &t);

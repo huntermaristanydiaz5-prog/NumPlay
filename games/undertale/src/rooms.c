@@ -71,7 +71,7 @@ bool room_ice(int x, int y) {
   if (!ri || !ri->ice) return false;
   int cx = (x - ri->x) >> 2, cy = (y - ri->y) >> 2;
   if (cx < 0 || cy < 0 || cx >= ri->cw || cy >= ri->ch) return false;
-  return ri->ice[cy * ((ri->cw + 7) >> 3) + (cx >> 3)] >> (cx & 7) & 1;
+  return ut_ice_row(ri, cy)[cx >> 3] >> (cx & 7) & 1;
 }
 
 /* random encounters: a room's formations and how many steps between them (the game counts its steps,

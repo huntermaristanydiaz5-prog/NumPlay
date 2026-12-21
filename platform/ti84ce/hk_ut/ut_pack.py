@@ -4,10 +4,50 @@ from struct import unpack_from
 from sys import argv
 from pack_ce import appvar,extract
 
+from struct import pack_into
+
+def compact(d):
+    u=lambda i:unpack_from('<I',d,i)[0]
+    h=lambda i:unpack_from('<H',d,i)[0]
+    sec=[u(8+4*i) for i in range(11)]
+    head=bytearray(d[:sec[4]])
+    maps=[bytearray(),bytearray()]
+    for i in range(u(sec[3])):
+        p=sec[3]+4+32*i
+        for k,(width,height) in enumerate([(2*h(p+12),h(p+14)),((h(p+24)+7)//8,h(p+26)*(1+(d[p+29]&1)))]):
+            field=p+16+4*k
+            start=sec[4+k]+u(field)
+            assert start+width*height<=sec[5+k]
+            dst=maps[k]
+            pack_into('<I',head,field,len(dst))
+            record=bytearray(2*height)
+            seen={}
+            for y in range(height):
+                row=d[start+y*width:start+(y+1)*width]
+                if row not in seen:
+                    seen[row]=len(record)
+                    record.extend(row)
+                pack_into('<H',record,2*y,seen[row])
+            for y in range(height):
+                a=unpack_from('<H',record,2*y)[0]
+                assert record[a:a+width]==d[start+y*width:start+(y+1)*width]
+            dst.extend(record)
+            if len(dst)%2: dst.append(0)
+    pack_into('<I',head,8+5*4,len(head)+len(maps[0]))
+    head.extend(maps[0])
+    head.extend(maps[1])
+    while len(head)%4: head.append(0)
+    for j in range(6,11):
+        pack_into('<I',head,8+j*4,len(head)+sec[j]-sec[6])
+    result=bytes(head)+d[sec[6]:]
+    print('Verified all tile, collision and ice rows;',len(result),'bytes;',len(d)-len(result),'saved')
+    return result
+
 def build(src,out):
     tag,d = extract(src.read_bytes())
     if tag!='UT':
         raise ValueError('Expected UTD1')
+    d=compact(d)
     u=lambda i:unpack_from('<I',d,i)[0]
     sec=[u(8+4*i) for i in range(11)]
     rooms=sec[3]
@@ -40,7 +80,7 @@ def build(src,out):
     data.mkdir(exist_ok=True)
     restored=bytearray()
     for i,(a,b) in enumerate(zip(pages,pages[1:])):
-        name='UTREC%02d'%i
+        name='UTMAP%02d'%i
         path=data/(name+'.8xv')
         path.write_bytes(appvar(name,d[a:b]))
         raw=path.read_bytes()

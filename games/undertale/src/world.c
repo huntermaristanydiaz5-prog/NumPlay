@@ -54,7 +54,7 @@ static bool cell_walkable(int x, int y) {
   }
   int cx = (x - ri->x) >> 2, cy = (y - ri->y) >> 2;
   if (cx < 0 || cy < 0 || cx >= ri->cw || cy >= ri->ch) return false;
-  return ri->coll[cy * ((ri->cw + 7) >> 3) + (cx >> 3)] >> (cx & 7) & 1;
+  return ut_row(ri->coll, cy, (ri->cw+7)>>3)[cx >> 3] >> (cx & 7) & 1;
 }
 
 static bool boxes_meet(int ax, int ay, int aw, int ah, int bx, int by, int bw, int bh) {

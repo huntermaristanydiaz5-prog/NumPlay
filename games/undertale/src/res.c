@@ -11,7 +11,7 @@ const uint8_t *ut_bin;
 static const uint8_t *pages[UT_PAGES];
 
 bool ut_mount(void) {
-  char name[] = "UTREC00";
+  char name[] = "UTMAP00";
   for (unsigned i=0; i<UT_PAGES; ++i) {
     name[5]='0'+i/10;
     name[6]='0'+i%10;
@@ -98,7 +98,7 @@ void room_info(int room, RoomInfo *r) {
   r->cw = rd16(p + 24), r->ch = rd16(p + 26);
   r->area = p[28], r->flags = p[29];
   r->name = rd16(p + 30);
-  r->ice = (r->flags & ROOM_ICE) ? r->coll + ((r->cw + 7) >> 3) * r->ch : NULL;
+  r->ice = (r->flags & ROOM_ICE) ? ut_ice_base(r) : NULL;
   const uint8_t *v = section(SEC_VIEWS) + 8 * room;
   r->vx = rds16(v), r->vy = rds16(v + 2), r->vw = rds16(v + 4), r->vh = rds16(v + 6);
 }

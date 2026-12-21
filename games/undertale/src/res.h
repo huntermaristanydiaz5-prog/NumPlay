@@ -59,6 +59,19 @@ typedef struct {
   const uint8_t *ice;       /* the same bits for ice (Frisk slides), NULL none */
   int16_t vx, vy, vw, vh;   /* what the camera keeps to: the game's room */
 } RoomInfo;
+
+#ifdef __TICE__
+static inline const uint8_t *ut_row(const uint8_t *base, unsigned y, unsigned stride) {
+  (void)stride;
+  return base + rd16(base + 2*y);
+}
+static inline const uint8_t *ut_ice_base(const RoomInfo *r) { return r->coll + 2*r->ch; }
+static inline const uint8_t *ut_ice_row(const RoomInfo *r,unsigned y) { return ut_row(r->coll,y+r->ch,0); }
+#else
+static inline const uint8_t *ut_row(const uint8_t *base, unsigned y, unsigned stride) { return base+y*stride; }
+static inline const uint8_t *ut_ice_base(const RoomInfo *r) { return r->coll+((r->cw+7)>>3)*r->ch; }
+static inline const uint8_t *ut_ice_row(const RoomInfo *r,unsigned y) { return ut_row(r->ice,y,(r->cw+7)>>3); }
+#endif
 #define ROOM_ICE 1
 void room_info(int room, RoomInfo *r);
 
