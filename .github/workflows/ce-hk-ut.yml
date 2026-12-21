@@ -32,6 +32,7 @@ jobs:
           cd build/ti84ce/undertale
           mkdir full
           mv bin/UNDERTAL.8xp* full/ 2>/dev/null || true
+          readelf -r bin/UNDERTAL.obj | grep -E "R_Z80_" | grep -v R_Z80_24 || true
           python3 -u "$TOOL/bank.py"
       - name: Run in CEmu
         run: |

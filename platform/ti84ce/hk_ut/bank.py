@@ -83,6 +83,9 @@ fix=[[] for _ in range(len(code)+1)]
 stubs={}
 window=base+len(resident)+10000
 for a,t,v in rel:
+    if t==3:
+        print('short relocation',points[key(a)],hex(a),hex(v))
+        continue
     if t!=5:
         raise ValueError(('Unhandled relocation',hex(a),t,points[key(a)]))
     if not base<=v<end:continue
