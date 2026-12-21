@@ -1,0 +1,130 @@
+"""Postlink CE game code into swappable windows. Run inside CE_DIR."""
+from pathlib import Path
+from elftools.elf.elffile import ELFFile
+from collections import Counter
+from bisect import bisect_right
+from struct import pack
+import re,subprocess,sys
+from pack_ce import appvar
+
+out=Path('bin')
+elf=ELFFile(open(out/'UNDERTAL.obj','rb'))
+symbols={s.name:s['st_value'] for s in elf.get_section_by_name('.symtab').iter_symbols() if s.name}
+base=0xd1a87f
+def word(n):return n.to_bytes(3,'little')
+def u16(n):return pack('<H',n)
+image=bytearray(550000)
+def addr(name): return elf.get_section_by_name(name)['sh_addr']
+def size(name): return elf.get_section_by_name(name)['sh_size']
+for name in ['.header','.init','.text','.rodata','.data']:
+    a=addr(name)-base
+    image[a:a+size(name)]=elf.get_section_by_name(name).data()
+end=addr('.data')+size('.data')
+rel=[]
+for section in elf.iter_sections():
+    if section['sh_type']=='SHT_RELA':
+        for r in section.iter_relocations():
+            a=r['r_offset']
+            if base<=a<end:
+                rel.append((a,r['r_info_type'],int.from_bytes(image[a-base:a-base+3],'little')))
+print('Relocations',Counter(t for a,t,v in rel),flush=True)
+maptxt=(out/'UNDERTAL.map').read_text()
+def parts(name):
+    lo=addr(name)
+    hi=lo+size(name)
+    points={lo:name}
+    for key,p,n in re.findall(r'^ (\.\S+)\s+0x([0-9a-f]+)\s+0x([0-9a-f]+)',maptxt,re.M):
+        p=int(p,16)
+        if lo<=p<hi and int(n,16):
+            points[p]=key
+    return points
+points={base:'startup',**parts('.text'),**parts('.rodata'),addr('.data'):'.data'}
+starts=sorted(points)
+def key(a): return starts[bisect_right(starts,a)-1]
+length={a:b-a for a,b in zip(starts,starts[1:]+[end])}
+print('Parts',len(starts),'largest',sorted([(n,points[a]) for a,n in length.items()],reverse=True)[:10])
+pin={key(symbols[n]) for n in ['_main','_utboot','_utleave','_utenter','_utenter_c','_utleave_c']}
+pin.add(base)
+for a,t,v in rel:
+    if addr('.rodata')<=a<addr('.data'): pin.add(key(a))
+    if key(a) in pin and addr('.rodata')<=v<addr('.data'): pin.add(key(v))
+# Keep all startup strings and tables used by the loader resident.
+for a,t,v in rel:
+    if key(a) in (base,key(symbols['_utboot'])) and addr('.rodata')<=v<addr('.data'):
+        pin.add(key(v))
+resident=bytearray()
+code=[bytearray()]
+flash=[bytearray()]
+where={}
+limit=36000
+for a in starts:
+    name=points[a]
+    raw=image[a-base:a-base+length[a]]
+    if name.startswith('.text._') and a not in pin and not name.startswith('.text.__'):
+        if len(raw)>limit: raise ValueError(name)
+        if len(code[-1])+len(raw)>limit: code.append(bytearray())
+        where[a]=('code',len(code),len(code[-1]))
+        code[-1]+=raw
+    elif name.startswith('.rodata.') and a not in pin:
+        if len(raw)>60000: raise ValueError(name)
+        if len(flash[-1])+len(raw)>60000:flash.append(bytearray())
+        where[a]=('flash',len(flash)+len(code),len(flash[-1]))
+        flash[-1]+=raw
+    else:
+        where[a]=('resident',0,len(resident))
+        resident+=raw
+print('Layout',len(resident),list(map(len,code)),list(map(len,flash)),flush=True)
+def resident_addr(a):
+    k=key(a)
+    assert where[k][1]==0
+    return base+where[k][2]+a-k
+gate=resident_addr(symbols['_utenter'])
+fix=[[] for _ in range(len(code)+1)]
+stubs={}
+window=base+len(resident)+10000
+for a,t,v in rel:
+    if t!=5:
+        raise ValueError(('Unhandled relocation',hex(a),t,points[key(a)]))
+    if not base<=v<end:continue
+    x,y=key(a),key(v)
+    kind,num,off=where[x]
+    assert kind!='flash'
+    off+=a-x
+    buf=code[num-1] if num else resident
+    dest,bank,pos=where[y]
+    pos+=v-y
+    if dest=='resident':
+        target=base+pos
+    elif dest=='flash':
+        target=(bank<<16)+pos
+        fix[num].append(off)
+    elif v!=y or (bank==num and off and buf[off-1] in (0xcd,0xc3)):
+        # Interior labels include switch jump-table entries.
+        target=window+pos
+    else:
+        if v not in stubs:
+            stubs[v]=base+len(resident)
+            resident+=b'\xcd'+word(gate)+bytes([bank])+u16(pos)
+        target=stubs[v]
+    buf[off:off+3]=word(target)
+print('Stubs',len(stubs),'fixups',list(map(len,fix)),flush=True)
+assert len(resident)<=window-base<65536
+def table(seq):return u16(len(seq))+b''.join(map(u16,seq))
+chunks=[table(fix[0])]+[u16(len(c))+c+table(fix[i+1]) for i,c in enumerate(code)]+flash
+assert len(chunks)<=36
+m=resident_addr(symbols['_utmeta'])-base
+assert resident[m:m+6]==b'UTbank'
+manifest=word(window)+bytes([len(chunks)])+b''.join(u16(len(c)) for c in chunks)
+resident[m:m+len(manifest)]=manifest
+resident+=bytes(window-base+limit-len(resident))
+print('Expanded',len(resident),'static',size('.bss'),'archive banks',sum(map(len,chunks)),flush=True)
+assert len(resident)<150000 and size('.bss')<60690
+for i,c in enumerate(chunks):
+    name='UTBNK%02d'%i
+    assert len(c)<=65000
+    (out/(name+'.8xv')).write_bytes(appvar(name,c))
+Path('bank.bin').write_bytes(resident)
+subprocess.run(['convbin','-r','-e','zx7','-k','8xp-compressed','-u','-n','UNDERTAL','-j','bin','-i','bank.bin','-o','bin/UNDERTAL.8xp'],check=True)
+program=out/'UNDERTAL.8xp'
+print('Combined RAM',program.stat().st_size+len(resident))
+assert program.stat().st_size+len(resident)<=150000

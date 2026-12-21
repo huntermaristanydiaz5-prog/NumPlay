@@ -21,25 +21,21 @@ jobs:
       - run: |
           sed -i 's/--gc-sections/--emit-relocs --gc-sections/g' "$HOME/toolchains/ti84ce/meta/makefile.mk"
           python3 -m pip install pyelftools
-      - name: Compile Undertale and check CE memory limits
-        run: make -C games/${{ matrix.game }} port TARGET=ti84ce CEDEV="$HOME/toolchains/ti84ce" Q=
-      - name: Measure linked sections and archive files
-        if: always()
+          python3 platform/ti84ce/hk_ut/prepare.py
+      - name: Link banked Undertale
         run: |
-          cd games/undertale/build/ti84ce/undertale/bin
-          grep -E '^\.(text|rodata|data|bss|header|init)\s' *.map || true
-          wc -c *.8xv
-          cd ..
-          cat obj/crt0.s
-          readelf -SW bin/UNDERTAL.obj | head -35
-          readelf -r bin/UNDERTAL.obj | head -40 || true
-          grep -E '^ (\\.text|\\.rodata)' bin/UNDERTAL.map | tail -10
-          head -40 obj/lto.s
-          "$HOME/toolchains/ti84ce/bin/convbin" --help || true
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ce-undertale-experimental
-          if-no-files-found: error
-          path: |
-            games/undertale/build/ti84ce/undertale/bin/*.8xp
-            games/undertale/build/ti84ce/undertale/bin/*.8xv
+          export CEDEV="$HOME/toolchains/ti84ce"
+          export PATH="$CEDEV/bin:$PATH"
+          export TOOL="$PWD/platform/ti84ce/hk_ut"
+          cd games/undertale
+          make port TARGET=ti84ce CEDEV="$CEDEV" Q= || test -s build/ti84ce/undertale/bin/UNDERTAL.obj
+          cd build/ti84ce/undertale
+          mkdir full
+          mv bin/UNDERTAL.8xp* full/ 2>/dev/null || true
+          python3 -u "$TOOL/bank.py"
+      - name: Run in CEmu
+        run: |
+          export CEDEV="$HOME/toolchains/ti84ce"
+          export PATH="$CEDEV/bin:$PATH"
+          bin=games/undertale/build/ti84ce/undertale/bin
+          python3 tools/ce_emu.py "$bin/UNDERTAL.8xp" "$bin"/*.8xv --keys "2400-2600:2nd,5000-5100:2nd" --ms 8000 --shots 1800,4000,7500 --out shots
