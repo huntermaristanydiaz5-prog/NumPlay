@@ -22,6 +22,11 @@ jobs:
         run: |
           export PATH="$HOME/toolchains/ti84ce/bin:$PATH"
           python3 games/isaac/tools/ce_assets.py games/isaac/src/data.bin games/isaac/build/ti84ce/isaac/bin
+      - name: Prepare FNAF 2 CE sources and archived resources
+        if: matrix.game == 'fnaf2'
+        run: |
+          export PATH="$HOME/toolchains/ti84ce/bin:$PATH"
+          python3 games/fnaf2/tools/ce_assets.py
       - name: Compile original game
         run: |
           set -o pipefail
