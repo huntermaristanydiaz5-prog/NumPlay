@@ -13,8 +13,16 @@
 extern const uint8_t *ut_bin;
 static inline uint16_t rd16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
 static inline int16_t rds16(const uint8_t *p) { return (int16_t)rd16(p); }
-static inline uint32_t rd32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
+static inline uint32_t rd32(const uint8_t *p) { return p[0] | p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+#ifdef __TICE__
+bool ut_mount(void);
+const uint8_t *ut_at(uint32_t offset);
+static inline const uint8_t *section(int s) { return ut_at(rd32(ut_bin + 8 + 4*s)); }
+static inline const uint8_t *record_at(int s, uint32_t off) { return ut_at(rd32(ut_bin + 8 + 4*s) + off); }
+#else
 static inline const uint8_t *section(int s) { return ut_bin + rd32(ut_bin + 8 + 4 * s); }
+static inline const uint8_t *record_at(int s, uint32_t off) { return section(s) + off; }
+#endif
 
 /* a sprite's frame: its size and origin, palette and rows */
 typedef struct {
