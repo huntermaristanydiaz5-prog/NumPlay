@@ -1,0 +1,29 @@
+name: CE game port checks
+on:
+  push:
+    branches: [ce-hk-ut-assets]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        game: [undertale, hollowknight]
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 platform/ti84ce/hk_ut/verify.py games/${{ matrix.game }}/src/data.bin
+      - run: bash platform/ti84ce/toolchain.sh "$HOME/toolchains/ti84ce"
+      - name: Check archive reader
+        run: |
+          export PATH="$HOME/toolchains/ti84ce/bin:$PATH"
+          mkdir -p reader/src
+          cp platform/ti84ce/hk_ut/ce_pages.h reader/src/
+          printf '%s\n' '#include "ce_pages.h"' 'static CePages pages;' 'int main(void){char b[8];return !(ce_mount(&pages,"UT",1406620UL) && ce_read(&pages,59996UL,b,8));}' > reader/src/main.c
+          printf '%s\n' 'NAME = PAGETEST' 'include $(shell cedev-config --makefile)' > reader/makefile
+          make -C reader
+      - name: Diagnose remaining game compile and link errors
+        run: make -C games/${{ matrix.game }} port TARGET=ti84ce CEDEV="$HOME/toolchains/ti84ce" Q=
