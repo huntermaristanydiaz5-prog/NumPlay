@@ -18,6 +18,9 @@ jobs:
       - run: python3 platform/ti84ce/hk_ut/verify.py games/${{ matrix.game }}/src/data.bin
       - run: bash platform/ti84ce/toolchain.sh "$HOME/toolchains/ti84ce"
       - run: python3 platform/ti84ce/hk_ut/ut_events.py games/undertale/src
+      - run: |
+          sed -i 's/--gc-sections/--emit-relocs --gc-sections/g' "$HOME/toolchains/ti84ce/meta/makefile.mk"
+          python3 -m pip install pyelftools
       - name: Compile Undertale and check CE memory limits
         run: make -C games/${{ matrix.game }} port TARGET=ti84ce CEDEV="$HOME/toolchains/ti84ce" Q=
       - name: Measure linked sections and archive files
@@ -27,12 +30,12 @@ jobs:
           grep -E '^\.(text|rodata|data|bss|header|init)\s' *.map || true
           wc -c *.8xv
           cd ..
-          ls -l obj
-          cat "$HOME/toolchains/ti84ce/meta/linker_script.ld"
-          readelf -SW obj/UNDERTAL.o | head -35 || true
-          head -75 obj/UNDERTAL.s || true
-          grep -A 20 '^\.text ' bin/UNDERTAL.map
-          grep -A 20 '^\.rodata ' bin/UNDERTAL.map
+          cat obj/crt0.s
+          readelf -SW bin/UNDERTAL.obj | head -35
+          readelf -r bin/UNDERTAL.obj | head -40 || true
+          grep -E '^ (\\.text|\\.rodata)' bin/UNDERTAL.map | tail -10
+          head -40 obj/lto.s
+          "$HOME/toolchains/ti84ce/bin/convbin" --help || true
       - uses: actions/upload-artifact@v4
         with:
           name: ce-undertale-experimental
