@@ -26,6 +26,13 @@ jobs:
           cd games/undertale/build/ti84ce/undertale/bin
           grep -E '^\.(text|rodata|data|bss|header|init)\s' *.map || true
           wc -c *.8xv
+          cd ..
+          ls -l obj
+          cat "$HOME/toolchains/ti84ce/meta/linker_script.ld"
+          readelf -SW obj/UNDERTAL.o | head -35 || true
+          head -75 obj/UNDERTAL.s || true
+          grep -A 20 '^\.text ' bin/UNDERTAL.map
+          grep -A 20 '^\.rodata ' bin/UNDERTAL.map
       - uses: actions/upload-artifact@v4
         with:
           name: ce-undertale-experimental
