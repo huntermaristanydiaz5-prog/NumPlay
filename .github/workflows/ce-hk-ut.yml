@@ -17,6 +17,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 platform/ti84ce/hk_ut/verify.py games/${{ matrix.game }}/src/data.bin
       - run: bash platform/ti84ce/toolchain.sh "$HOME/toolchains/ti84ce"
+      - run: python3 platform/ti84ce/hk_ut/ut_events.py games/undertale/src
       - name: Compile Undertale and check CE memory limits
         run: make -C games/${{ matrix.game }} port TARGET=ti84ce CEDEV="$HOME/toolchains/ti84ce" Q=
       - uses: actions/upload-artifact@v4
