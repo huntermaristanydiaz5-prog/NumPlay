@@ -1,3 +1,4 @@
+#include <limits.h>
 /* The renderer: a draw list rasterised in bands of GFX_BAND rows.
  *
  * Each command keeps its screen bounds (clipped); a band walks the commands
@@ -130,7 +131,7 @@ void gfx_sprite_ex(uint16_t s, int i, int x, int y, int scale_x, int scale_y, in
   /* the corners, relative to the origin, scaled then turned */
   int c = gfx_cos(angle), sn = gfx_sin(angle);
   int xs[4] = {-f.ox, f.w - f.ox, -f.ox, f.w - f.ox}, ys[4] = {-f.oy, -f.oy, f.h - f.oy, f.h - f.oy};
-  int minx = 1 << 30, maxx = -(1 << 30), miny = 1 << 30, maxy = -(1 << 30);
+  int minx = INT_MAX, maxx = INT_MIN, miny = INT_MAX, maxy = INT_MIN;
   for (int k = 0; k < 4; k++) {
     int px = xs[k] * scale_x / 256, py = ys[k] * scale_y / 256;
     int rx = (px * c - py * sn) / 1024, ry = (px * sn + py * c) / 1024;
