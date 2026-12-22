@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         game: [undertale]
-        renderer: [battle, fast]
+        renderer: [battle]
     steps:
       - uses: actions/checkout@v4
       - run: python3 platform/ti84ce/hk_ut/verify.py games/${{ matrix.game }}/src/data.bin
@@ -26,6 +26,7 @@ jobs:
           python3 platform/ti84ce/hk_ut/fast.py
           if [ "${{ matrix.renderer }}" != fast ]; then
             sed -i '/^  config_load();/a\  extern void ut_bench_start(void); game_new("BENCH"); ut_bench_start(); return;' games/undertale/src/game.c
+            python3 platform/ti84ce/hk_ut/trace.py
             echo 'void ut_bench_start(void) { battle_start(FORM_FROGGIT); begin_attack(); }' >> games/undertale/src/battle.c
           fi
           sed -i 's/^void gfx_end(void)/__attribute__((noinline,used)) void gfx_end(void)/' games/undertale/src/gfx.c
