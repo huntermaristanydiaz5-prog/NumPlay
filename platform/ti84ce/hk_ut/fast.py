@@ -146,6 +146,17 @@ s=s[:a]+'''  static uint16_t tags[38];
 }
 
 ''' +s[b:]
+# Unpack monochrome sprites eight pixels at a time.
+table=','.join(str(255*((v>>i)&1)) for v in range(256) for i in range(8))
+s=s.replace('static void rast_sprite(', 'static const uint8_t mono[2048]={'+table+'};\nstatic void rast_sprite(')
+s=s.replace('if (f.bpp==8) { for', '''if(f.ncol==1) {
+          if(len==1) *out=pal[0]; else if(len) memset(out,pal[0],len);
+        } else if(f.bpp==1 && !pal[0] && pal[1]==255){
+          int left=len;
+          const uint8_t *q=p;
+          while(left>=8){ memcpy(out,mono+8u*(*q++),8);out+=8;left-=8; }
+          if(left) memcpy(out,mono+8u*(*q),left);
+        } else if (f.bpp==8) { for''')
 path.write_text(s)
 
 # Use direct formation coordinates. A biased table reference can point

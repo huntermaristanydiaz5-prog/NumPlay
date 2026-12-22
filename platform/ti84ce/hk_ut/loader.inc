@@ -58,6 +58,7 @@ PIN void utenter_c(uint8_t **frame) {
 }
 PIN void utleave_c(uint8_t **frame) {
     --utdepth;
-    change_page(utprev[utdepth]);
+    /* The outermost return always resumes resident code. */
+    if (utdepth) change_page(utprev[utdepth]);
     frame[0]=utback[utdepth];
 }
