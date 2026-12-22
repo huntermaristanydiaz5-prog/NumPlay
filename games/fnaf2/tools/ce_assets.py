@@ -31,7 +31,12 @@ locations={}
 for a,b in zip(cuts,cuts[1:]):
     assert a<b
     # Huffman lookahead can read four additional bytes.
-    locations[a]=add(bank[a:b]+bytes(4))
+    if len(pages[-1])+b-a+4>60000:
+        pages[-1].extend(bytes(4))
+        pages.append(bytearray())
+    assert b-a<=59996
+    locations[a]=add(bank[a:b])
+pages[-1].extend(bytes(4))
 for j,k in where.items():
     table[j:j+3]=locations[k].to_bytes(3,'little')
 for i,(pos,n) in records.items():
