@@ -64,7 +64,7 @@ void gfx_static(int x, int y, int w, int h, int a, uint32_t seed) {
       s ^= s << 13, s ^= s >> 17, s ^= s << 5;
       uint32_t g = (s >> 24) * 3 / 4;
       uint32_t c = (g & 0xF8) << 8 | (g & 0xFC) << 3 | g >> 3;
-      noise[i] = ((c | c << 16) & 0x07E0F81F) | 1u << 31;   /* (the top bit: made) */
+      noise[i] = ((c | c << 16) & 0x07E0F81F) | 1UL << 31;   /* (the top bit: made) */
     }
   }
   for (int r = r0; r < r1; r++) {
@@ -221,8 +221,8 @@ int gfx_text_wn(int font, const char *s, int n) {
 }
 #endif
 
-int gfx_text(int font, int x, int y, const char *s, uint16_t c) { return gfx_text_n(font, x, y, s, 1 << 30, c); }
-int gfx_text_w(int font, const char *s) { return gfx_text_wn(font, s, 1 << 30); }
+int gfx_text(int font, int x, int y, const char *s, uint16_t c) { return gfx_text_n(font, x, y, s, 0x7fffff, c); }
+int gfx_text_w(int font, const char *s) { return gfx_text_wn(font, s, 0x7fffff); }
 
 void gfx_text_c(int font, int cx, int y, const char *s, uint16_t c) { gfx_text(font, cx - gfx_text_w(font, s) / 2, y, s, c); }
 void gfx_text_r(int font, int rx, int y, const char *s, uint16_t c) { gfx_text(font, rx - gfx_text_w(font, s), y, s, c); }
