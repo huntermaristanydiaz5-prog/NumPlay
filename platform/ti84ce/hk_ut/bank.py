@@ -47,7 +47,7 @@ pin={key(symbols[n]) for n in ['_main','_utboot','_utleave','_utenter','_utenter
 pin.add(base)
 for a,t,v in rel:
     if addr('.rodata')<=a<addr('.data'): pin.add(key(a))
-    if key(a) in pin and addr('.rodata')<=v<addr('.data'): pin.add(key(v))
+
 # Keep all startup strings and tables used by the loader resident.
 for a,t,v in rel:
     if key(a) in (base,key(symbols['_utboot'])) and addr('.rodata')<=v<addr('.data'):
@@ -56,7 +56,12 @@ resident=bytearray()
 code=[bytearray()]
 flash=[bytearray()]
 where={}
-limit=36000
+limit=20800
+for a in starts:
+    if re.match(r'^\.text\._(gfx_|ut_at|frame_get|blk_get|tile_get|in_block|plat_push|plat_fill|spr_|rd16|rd32|font_|draw_glyph|glyph|text_width)',points[a]):
+        pin.add(a)
+print('Hot',sum(length[a] for a in pin if points[a].startswith('.text')))
+
 for a in starts:
     name=points[a]
     raw=image[a-base:a-base+length[a]]
@@ -81,7 +86,7 @@ def resident_addr(a):
 gate=resident_addr(symbols['_utenter'])
 fix=[[] for _ in range(len(code)+1)]
 stubs={}
-window=base+len(resident)+10000
+window=base+len(resident)+5000
 for a,t,v in rel:
     if t==3:
         print('short relocation',points[key(a)],hex(a),hex(v))
@@ -100,6 +105,7 @@ for a,t,v in rel:
         target=base+pos
     elif dest=='flash':
         target=(bank<<16)+pos
+        assert off<65536
         fix[num].append(off)
     elif v!=y or (bank==num and off and buf[off-1] in (0xcd,0xc3)):
         # Interior labels include switch jump-table entries.
@@ -111,7 +117,7 @@ for a,t,v in rel:
         target=stubs[v]
     buf[off:off+3]=word(target)
 print('Stubs',len(stubs),'fixups',list(map(len,fix)),flush=True)
-assert len(resident)<=window-base<65536
+assert len(resident)<=window-base
 def table(seq):return u16(len(seq))+b''.join(map(u16,seq))
 chunks=[table(fix[0])]+[u16(len(c))+c+table(fix[i+1]) for i,c in enumerate(code)]+flash
 assert len(chunks)<=36
@@ -123,6 +129,7 @@ resident+=bytes(window-base+limit-len(resident))
 print('Expanded',len(resident),'static',size('.bss'),'archive banks',sum(map(len,chunks)),flush=True)
 assert len(resident)<150000 and size('.bss')<60690
 for i,c in enumerate(chunks):
+    c=b'UTCE'+bytes([i,1,0,0])+c
     name='UTBNK%02d'%i
     assert len(c)<=65000
     (out/(name+'.8xv')).write_bytes(appvar(name,c))

@@ -38,9 +38,10 @@ PIN int utboot(void) {
         uint8_t h=ti_Open(name,"r");
         if(!h) return 0;
         unsigned size=utmeta[4+2*i]+256u*utmeta[5+2*i];
-        utvars[i]=(ti_IsArchived(h)&&ti_GetSize(h)==size)?ti_GetDataPtr(h):0;
+        utvars[i]=(ti_IsArchived(h)&&ti_GetSize(h)==size+8)?ti_GetDataPtr(h):0;
         ti_Close(h);
-        if(!utvars[i]) return 0;
+        if(!utvars[i] || memcmp(utvars[i],"UTCE",4) || utvars[i][4]!=i) return 0;
+        utvars[i]+=8;
     }
     patch_page((uint8_t*)0xd1a87f,utvars[0]);
     return 1;
