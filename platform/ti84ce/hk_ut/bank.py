@@ -89,6 +89,8 @@ def resident_addr(a):
     k=key(a)
     assert where[k][1]==0
     return base+where[k][2]+a-k
+frame=next(a for a in starts if points[a]=='.text._gfx_end')
+Path('frame.addr').write_text(hex(resident_addr(frame)))
 gate=resident_addr(symbols['_utenter'])
 fix=[[] for _ in range(len(code)+1)]
 stubs={}
