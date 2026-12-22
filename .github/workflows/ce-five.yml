@@ -21,6 +21,36 @@ jobs:
         if: matrix.game == 'isaac'
         run: |
           export PATH="$HOME/toolchains/ti84ce/bin:$PATH"
+          python3 - <<'PY'
+          """Apply the small CE edition only in a disposable build directory."""
+          from pathlib import Path
+          import re
+          root=Path("games/isaac/src")
+          def simplify(file, entry, keep, fallback):
+              p=root/file
+              s=p.read_text()
+              start=s.index('    case ',s.index(entry))
+              end=s.index('    default: break;\n  }',start)
+              blocks=re.split(r'(?m)(?=^    case )',s[start:end])
+              cases=''.join(b for b in blocks if any('case '+k+':' in b for k in keep.split()))
+              p.write_text(s[:start]+cases+fallback+s[end+len('    default: break;'):])
+          simplify('bosses.c','bool boss_update(', 'MON_MONSTRO MON_LARRY MON_CHUB MON_MASK_OF_INFAMY MON_HEART_OF_INFAMY MON_MOM MON_MOM_HAND MON_MOM_FOOT MON_MOMS_HEART MON_SATAN MON_ISAAC', '''
+              default:
+                glide(e,dx,dy,0.9f,0.08f,true);
+                if (--e->t<=0) {
+                  e->t=46+e->type%35;
+                  enemy_shots_ring(e->x,e->y-10,4+e->type%5,2.5f,rndf());
+                }
+                break;''')
+          simplify('monsters.c','void mon_update(', 'MV_CHASE MV_BLUE_FLY MV_HOST MV_GLOBIN MV_MOMS_HAND MV_GRIMACE MV_POKY MV_WALL MV_DEATHS_HEAD', '''
+              default:
+                walk(e,dx,dy,s>0?s:0.6f,0.15f);
+                if (e->t<=0 && (m->moves%3)==0) {
+                  e->t=65;
+                  enemy_shot_at(e->x,e->y-8,3);
+                }
+                break;''')
+          PY
           python3 games/isaac/tools/ce_assets.py games/isaac/src/data.bin games/isaac/build/ti84ce/isaac/bin
       - name: Prepare FNAF 2 CE sources and archived resources
         if: matrix.game == 'fnaf2'
