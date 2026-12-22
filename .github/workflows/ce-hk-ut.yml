@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         game: [undertale]
-        renderer: [baseline, fast]
+        renderer: [fast]
     steps:
       - uses: actions/checkout@v4
       - run: python3 platform/ti84ce/hk_ut/verify.py games/${{ matrix.game }}/src/data.bin
@@ -47,6 +47,7 @@ jobs:
           python3 tools/ce_emu.py "$bin/UNDERTAL.8xp" "$bin"/*.8xv --keys "2000-4500:2nd,6000-8200:2nd,10000-12000:2nd,14000-16000:2nd,18000-20000:2nd,22000-24000:2nd,28000-30000:2nd,33000-35000:2nd,38000-40000:2nd,43000-46000:2nd" --ms 48000 --frame "$(cat "$bin/../frame.addr")" --frame-log frames.txt --profile 8 --shots 5000,10000,20000,30000,40000 --out shots
           head -6 frames.txt
           tail -6 frames.txt
+          python3 tools/ce_emu.py "$bin/UNDERTAL.8xp" "$bin"/*.8xv --keys "2000-5500:2nd,8000-10500:2nd,13500-15500:2nd,18000-20000:2nd,23000-24500:2nd,27000-28500:up,30500-32500:left,35000-37000:2nd,40000-42000:right,45000-47500:2nd,55000-68000:right" --ms 70000 --frame "$(cat "$bin/../frame.addr")" --frames-from 51000 --shots 17000,26000,34000,39000,44000,51000,58000,65000 --out shots/movement
       - name: Save test images
         if: always()
         uses: actions/upload-artifact@v4

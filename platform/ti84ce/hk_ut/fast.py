@@ -41,4 +41,46 @@ s=s.replace('for (int k = 0; k < len; k++) {\n        int sx', '''if (!fx && a>=
         }
       } else for (int k = 0; k < len; k++) {
         int sx''')
+# 16 rows of indexed pixels fit in the original RGB565 allocation with room for history.
+s=s.replace('static uint8_t *band;', '''static uint8_t *band;
+static Item history[150];
+static char oldpool[GFX_TEXT_POOL];
+static int oldcount=-1;
+static const uint8_t *oldgrid;
+''')
+s=s.replace('it->seed = seed;', 'it->seed = shake ? seed : 0;')
+s=s.replace('  for (int by0 = 0;', '''  const RoomInfo *current=world_room_info();
+  const uint8_t *grid=current?current->grid:NULL;
+  unsigned dirty=0;
+  if(oldcount<0 || nitems>150 || grid!=oldgrid) dirty=0xffff;
+  else {
+    int count=nitems>oldcount?nitems:oldcount;
+    for(int i=0;i<count;++i){
+      const Item *a=i<nitems?items+i:NULL, *b=i<oldcount?history+i:NULL;
+      if(a && b && !memcmp(a,b,sizeof(Item)) &&
+          (a->kind!=I_TEXT || !memcmp(pool+a->ref,oldpool+a->ref,a->sub))) continue;
+      int lo=a?a->y0:b->y0, hi=a?a->y1:b->y1;
+      if(b && b->y0<lo) lo=b->y0;
+      if(b && b->y1>hi) hi=b->y1;
+      for(int j=lo/GFX_BAND;j*GFX_BAND<hi;++j)dirty|=1u<<j;
+    }
+  }
+  if(!dirty) return;
+  oldgrid=grid;
+  oldcount=nitems>150?-1:nitems;
+  if(oldcount>=0){
+    if(nitems) memcpy(history,items,nitems*sizeof(Item));
+    if(npool) memcpy(oldpool,pool,npool);
+  }
+  for (int by0 = 0;''')
+s=s.replace('    int by1 = by0 + GFX_BAND;', '    if(!(dirty & (1u<<(by0/GFX_BAND)))) continue;\n    int by1 = by0 + GFX_BAND;')
+s=s.replace('rast_sprite(const Item *it, int by0, int by1)', 'rast_sprite(const Item *it, int by0, int by1, bool first)')
+s=s.replace('rast_sprite(it, by0, by1);','rast_sprite(it, by0, by1, i==0);')
+s=s.replace('  int cx0 = it->x0, cx1 = it->x1;', '''  if(first && a<32) {
+    for(int k=0;k<f.ncol;k++) pal[k]=blend(0,pal[k],a);
+    a=32;
+  }
+  int cx0 = it->x0, cx1 = it->x1;''',1)
+main=path.parent/'main.c'
+main.write_text(main.read_text().replace('static uint16_t band[SCREEN_W * GFX_BAND];','static uint16_t band[SCREEN_W * GFX_BAND / 2];'))
 path.write_text(s)
