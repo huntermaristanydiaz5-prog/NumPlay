@@ -147,3 +147,21 @@ s=s[:a]+'''  static uint16_t tags[38];
 
 ''' +s[b:]
 path.write_text(s)
+
+# Use direct formation coordinates. A biased table reference can point
+# outside its section after the linker separates archive pages.
+mon=path.parent/'monsters.c'
+m=mon.read_text()
+a=m.index('  static const int16_t xs[3][3]')
+b=m.index('  b->nmon',a)
+m=m[:a]+m[b:]
+m=m.replace('xs[f->n - 1][i]', '(f->n==1 ? 160 : f->n==2 ? 108+104*i : 70+90*i)')
+mon.write_text(m)
+# Formatting calls load the entire printf overlay. Keep the last values.
+battle=path.parent/'battle.c'
+m=battle.read_text().replace('void battle_draw_hud(void) {\n  char s[40];','''void battle_draw_hud(void) {
+  static char lv[40], hp[40];
+  static int lastlv=-1, lasthp=-1, lastmax=-1;''')
+m=m.replace('snprintf(s, sizeof s, "LV %d", sv.lv);','if(lastlv!=sv.lv){snprintf(lv,sizeof lv,"LV %d",sv.lv);lastlv=sv.lv;}').replace('66, 201, s,','66, 201, lv,')
+m=m.replace('snprintf(s, sizeof s, "%d / %d", max_i(0, sv.hp), sv.maxhp);','if(lasthp!=sv.hp || lastmax!=sv.maxhp){snprintf(hp,sizeof hp,"%d / %d",max_i(0,sv.hp),sv.maxhp);lasthp=sv.hp;lastmax=sv.maxhp;}').replace('137 + w + 8, 201, s,','137 + w + 8, 201, hp,')
+battle.write_text(m)

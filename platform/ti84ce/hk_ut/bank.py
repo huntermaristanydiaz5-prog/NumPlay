@@ -61,10 +61,10 @@ for a in starts:
     if re.match(r'^\.text\._(gfx_|rast_tiles|world_room_info|ut_at|frame_get|blk_get|tile_get|in_block|plat_push|plat_fill|spr_|rd16|rd32|font_|draw_glyph|glyph|text_width)',points[a]):
         pin.add(a)
 hits=Counter(key(v) for a,t,v in rel if addr('.text')<=v<addr('.rodata'))
-combat=r'^\.text\._(battle_draw|battle_update|bullets_|bullet_|soul_|attack_run|board_|box_|draw_box|draw_soul|draw_mon|draw_hud|rnd_|abs_i|clamp_i)'
-budget=36500
+combat=r'^\.text\._(attack_draw|battle_draw|battle_update|bullets_|bullet_|soul_|attack_run|board_|box_|draw_box|draw_soul|draw_mon|draw_hud|rnd_|abs_i|clamp_i)'
+budget=37100
 for a in sorted(starts,key=length.get):
-    if re.match(combat,points[a]) and a not in pin and length[a]<=budget-20500:
+    if re.match(combat,points[a]) and a not in pin and length[a]<=budget-20000:
         pin.add(a)
         budget-=length[a]
     if re.match(combat,points[a]): print('Fight',points[a],length[a],a in pin)
