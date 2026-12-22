@@ -83,4 +83,67 @@ s=s.replace('  int cx0 = it->x0, cx1 = it->x1;', '''  if(first && a<32) {
   int cx0 = it->x0, cx1 = it->x1;''',1)
 main=path.parent/'main.c'
 main.write_text(main.read_text().replace('static uint16_t band[SCREEN_W * GFX_BAND];','static uint16_t band[SCREEN_W * GFX_BAND / 2];'))
+# The final 15,360 bytes of the unused LCD page sit beyond the 60 KiB LZMA arena.
+a=s.index('  for (int y = y0;',s.index('static void rast_tiles'))
+b=s.index('/* a pseudo-random shake',a)
+s=s[:a]+'''  static uint16_t tags[38];
+  static uint8_t slots[256];
+  static unsigned victim;
+  int endy=uy1-it->y;
+  if(y1>endy) y1=endy;
+  if(y0<uy0-it->y) y0=uy0-it->y;
+  if(y0<r->gy-it->y) y0=r->gy-it->y;
+  if(rx0<r->gx-it->x) rx0=r->gx-it->x;
+  for(int y=y0;y<y1;){
+    int gy=y+it->y-r->gy, tr=gy/20, ty=gy%20;
+    if(tr>=r->grows) break;
+    int rows=20-ty;
+    if(rows>y1-y) rows=y1-y;
+    const uint8_t *ids=ut_row(r->grid,tr,2*r->gcols);
+    int gx=rx0+it->x-r->gx, col=gx/20, tx=gx%20;
+    for(int x=rx0;x<rx1 && col<r->gcols;col++){
+      int n=20-tx;
+      if(n>rx1-x) n=rx1-x;
+      uint16_t id=rd16(ids+2*col);
+      if(id!=0xffff){
+        unsigned hash=(uint8_t)id;
+        unsigned k=slots[hash];
+        uint8_t *cache=(uint8_t*)lcd_Ram+76800UL+61440UL;
+        if(!k || tags[k-1]!=id){
+          k=victim+1;
+          if(++victim==38) victim=0;
+          slots[hash]=k; tags[k-1]=id;
+          uint8_t *dst=cache+(k-1)*400;
+          Tile t;
+          tile_get(id,&t);
+          if(!t.bpp) memset(dst,rgb332(rd16(t.pal)),400);
+          else if(t.bpp==8){
+            for(unsigned j=0;j<400;j++) dst[j]=rgb332(rd16(t.pal+2*t.bits[j]));
+          }else{
+            uint8_t pal[16];
+            for(unsigned j=0;j<t.ncol && j<16;j++) pal[j]=rgb332(rd16(t.pal+2*j));
+            unsigned mask=(1u<<t.bpp)-1;
+            const uint8_t *q=t.bits;
+            for(unsigned j=0;j<400;){
+              unsigned bits=*q++;
+              for(unsigned m=0;m<8;m+=t.bpp){
+                dst[j++]=pal[bits&mask];bits>>=t.bpp;
+              }
+            }
+          }
+        }
+        uint8_t *dst=band+(y-by0)*SCREEN_W+x;
+        const uint8_t *src=cache+(k-1)*400+ty*20+tx;
+        for(int j=0;j<rows;j++){
+          memcpy(dst,src,n);
+          dst+=SCREEN_W;src+=20;
+        }
+      }
+      x+=n;tx=0;
+    }
+    y+=rows;
+  }
+}
+
+''' +s[b:]
 path.write_text(s)

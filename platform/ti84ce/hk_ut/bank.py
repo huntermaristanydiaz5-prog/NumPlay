@@ -58,7 +58,7 @@ flash=[bytearray()]
 where={}
 limit=20800
 for a in starts:
-    if re.match(r'^\.text\._(gfx_|ut_at|frame_get|blk_get|tile_get|in_block|plat_push|plat_fill|spr_|rd16|rd32|font_|draw_glyph|glyph|text_width)',points[a]):
+    if re.match(r'^\.text\._(gfx_|rast_tiles|world_room_info|ut_at|frame_get|blk_get|tile_get|in_block|plat_push|plat_fill|spr_|rd16|rd32|font_|draw_glyph|glyph|text_width)',points[a]):
         pin.add(a)
 hits=Counter(key(v) for a,t,v in rel if addr('.text')<=v<addr('.rodata'))
 budget=20500
