@@ -58,7 +58,6 @@ PIN void utenter_c(uint8_t **frame) {
 }
 PIN void utleave_c(uint8_t **frame) {
     --utdepth;
-    /* No banked caller can be live outside the outermost gate. */
-    if(utdepth) change_page(utprev[utdepth]);
+    change_page(utprev[utdepth]);
     frame[0]=utback[utdepth];
 }

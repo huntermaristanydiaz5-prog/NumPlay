@@ -74,14 +74,12 @@ for a in sorted(hits,key=lambda a: -(hits[a]+(300 if re.match(r'^\.text\._(blend
         budget-=length[a]
 print('Hot',sum(length[a] for a in pin if points[a].startswith('.text')))
 
-last_attack=False
 for a in starts:
     name=points[a]
     raw=image[a-base:a-base+length[a]]
     if name.startswith('.text._') and a not in pin and not name.startswith('.text.__'):
         if len(raw)>limit: raise ValueError(name)
-        if code[-1] and (len(code[-1])+len(raw)>limit or name=='.text._attack_run' or last_attack): code.append(bytearray())
-        last_attack=name=='.text._attack_run'
+        if len(code[-1])+len(raw)>limit: code.append(bytearray())
         where[a]=('code',len(code),len(code[-1]))
         code[-1]+=raw
     elif name.startswith('.rodata.') and a not in pin:
