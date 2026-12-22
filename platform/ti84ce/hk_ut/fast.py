@@ -180,6 +180,16 @@ s=s.replace('  if (!frame_get(it->ref, it->sub, &f)) return;', '''  if(first && 
     return;
   }
   if (!frame_get(it->ref, it->sub, &f)) return;''',1)
+# Track top and bottom dirty scanlines for small sprite changes.
+s=s.replace('  unsigned dirty=0;', '''  unsigned dirty=0;
+  int top=SCREEN_H,bottom=0;''').replace('dirty=0xffff;', '{dirty=0xffff;top=0;bottom=SCREEN_H;}')
+s=s.replace('      for(int j=lo/GFX_BAND;', '''      if(lo<top) top=lo;
+      if(hi>bottom) bottom=hi;
+      for(int j=lo/GFX_BAND;''')
+s=s.replace('    int by1 = by0 + GFX_BAND;', '''    int start=by0>top?by0:top;
+    int stop=by0+GFX_BAND<bottom?by0+GFX_BAND:bottom;
+    int by1 = by0 + GFX_BAND;''')
+s=s.replace('memcpy((uint8_t *)lcd_Ram + by0*SCREEN_W, band, SCREEN_W*GFX_BAND);','memcpy((uint8_t *)lcd_Ram + start*SCREEN_W, band+(start-by0)*SCREEN_W, SCREEN_W*(stop-start));')
 path.write_text(s)
 
 # Use direct formation coordinates. A biased table reference can point
@@ -199,3 +209,13 @@ m=battle.read_text().replace('void battle_draw_hud(void) {\n  char s[40];','''vo
 m=m.replace('snprintf(s, sizeof s, "LV %d", sv.lv);','if(lastlv!=sv.lv){snprintf(lv,sizeof lv,"LV %d",sv.lv);lastlv=sv.lv;}').replace('66, 201, s,','66, 201, lv,')
 m=m.replace('snprintf(s, sizeof s, "%d / %d", max_i(0, sv.hp), sv.maxhp);','if(lasthp!=sv.hp || lastmax!=sv.maxhp){snprintf(hp,sizeof hp,"%d / %d",max_i(0,sv.hp),sv.maxhp);lasthp=sv.hp;lastmax=sv.maxhp;}').replace('137 + w + 8, 201, s,','137 + w + 8, 201, hp,')
 battle.write_text(m)
+
+# Track the used prefix of the projectile pool. Do not limit allocation.
+bul=path.parent/'bullets.c'
+q=bul.read_text().replace('Bullet bullets[MAX_BULLETS];','Bullet bullets[MAX_BULLETS];\nint ut_bullet_end;')
+q=q.replace('void bullets_clear(void) {','void bullets_clear(void) { ut_bullet_end=0;')
+q=q.replace('      memset(b, 0, sizeof *b);','      if(i>=ut_bullet_end) ut_bullet_end=i+1;\n      memset(b, 0, sizeof *b);',1)
+q=q.replace('i < MAX_BULLETS; i++) {','i < ut_bullet_end; i++) {')
+bul.write_text(q)
+q=mon.read_text().replace('i < MAX_BULLETS; i++) {','i < ut_bullet_end; i++) {')
+mon.write_text('extern int ut_bullet_end;\n'+q)
