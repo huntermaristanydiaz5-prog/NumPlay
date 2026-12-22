@@ -41,6 +41,34 @@ jobs:
           mv bin/UNDERTAL.8xp* full/ 2>/dev/null || true
           readelf -r bin/UNDERTAL.obj | grep -E "R_Z80_" | grep -v R_Z80_24 || true
           python3 -u "$TOOL/bank.py"
+      - if: matrix.renderer == 'fast'
+        uses: actions/checkout@v4
+        with:
+          ref: ec7b9e88cf88dda0460fd9c49ca1647900e9e3ce
+          path: prior
+      - if: matrix.renderer == 'fast'
+        working-directory: prior
+        run: python3 platform/ti84ce/hk_ut/ut_events.py games/undertale/src
+      - if: matrix.renderer == 'fast'
+        working-directory: prior
+        run: |
+          python3 platform/ti84ce/hk_ut/prepare.py
+          python3 platform/ti84ce/hk_ut/fast.py
+          sed -i 's/^void gfx_end(void)/__attribute__((noinline,used)) void gfx_end(void)/' games/undertale/src/gfx.c
+      - if: matrix.renderer == 'fast'
+        working-directory: prior
+        name: Link banked Undertale
+        run: |
+          export CEDEV="$HOME/toolchains/ti84ce"
+          export PATH="$CEDEV/bin:$PATH"
+          export TOOL="$PWD/platform/ti84ce/hk_ut"
+          cd games/undertale
+          make port TARGET=ti84ce CEDEV="$CEDEV" Q= || test -s build/ti84ce/undertale/bin/UNDERTAL.obj
+          cd build/ti84ce/undertale
+          mkdir full
+          mv bin/UNDERTAL.8xp* full/ 2>/dev/null || true
+          readelf -r bin/UNDERTAL.obj | grep -E "R_Z80_" | grep -v R_Z80_24 || true
+          python3 -u "$TOOL/bank.py"
       - name: Run in CEmu
         run: |
           export CEDEV="$HOME/toolchains/ti84ce"
@@ -59,6 +87,12 @@ jobs:
           head -6 frames.txt
           tail -6 frames.txt
           python3 tools/ce_emu.py "$bin/UNDERTAL.8xp" "$bin"/*.8xv --keys "2000-5500:2nd,8000-10500:2nd,13500-15500:2nd,18000-20000:2nd,23000-24500:2nd,27000-28500:up,30500-32500:left,35000-37000:2nd,40000-42000:right,45000-47500:2nd,55000-78000:right" --ms 80000 --frame "$(cat "$bin/../frame.addr")" --frames-from 51000 --shots 17000,26000,34000,39000,44000,51000,58000,65000,72000,78000 --out shots/movement
+          mkdir upgraded
+          cp prior/"$bin"/*.8xv upgraded/
+          cp "$bin"/UNDERTAL.8xp "$bin"/UTBNK*.8xv upgraded/
+          cat "$bin"/UNDERTAL.8xp "$bin"/*.8xv | sha256sum
+          cat upgraded/* | sha256sum
+          python3 tools/ce_emu.py upgraded/UNDERTAL.8xp upgraded/*.8xv --keys "2000-5500:2nd,8000-10500:2nd,13500-15500:2nd,18000-20000:2nd,23000-24500:2nd,27000-28500:up,30500-32500:left,35000-37000:2nd,40000-42000:right,45000-47500:2nd,55000-110000:right,112000-120000:up,121000-125000:2nd" --ms 130000 --frame "$(cat "$bin/../frame.addr")" --frames-from 51000 --shots 51000,65000,80000,95000,110000,120000,129000 --out shots/upgrade
       - name: Save test images
         if: always()
         uses: actions/upload-artifact@v4
