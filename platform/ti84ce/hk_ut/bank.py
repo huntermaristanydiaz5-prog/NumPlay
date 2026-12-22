@@ -56,7 +56,7 @@ resident=bytearray()
 code=[bytearray()]
 flash=[bytearray()]
 where={}
-limit=20800
+limit=20000
 for a in starts:
     if re.match(r'^\.text\._(gfx_|rast_tiles|world_room_info|ut_at|frame_get|blk_get|tile_get|in_block|plat_push|plat_fill|spr_|rd16|rd32|font_|draw_glyph|glyph|text_width)',points[a]):
         pin.add(a)
@@ -100,7 +100,7 @@ Path('frame.addr').write_text(hex(resident_addr(frame)))
 gate=resident_addr(symbols['_utenter'])
 fix=[[] for _ in range(len(code)+1)]
 stubs={}
-window=base+len(resident)+5000
+window=base+len(resident)+3000
 for a,t,v in rel:
     if t==3:
         print('short relocation',points[key(a)],hex(a),hex(v))
