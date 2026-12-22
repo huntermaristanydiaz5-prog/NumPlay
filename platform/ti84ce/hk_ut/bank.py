@@ -61,7 +61,13 @@ for a in starts:
     if re.match(r'^\.text\._(gfx_|rast_tiles|world_room_info|ut_at|frame_get|blk_get|tile_get|in_block|plat_push|plat_fill|spr_|rd16|rd32|font_|draw_glyph|glyph|text_width)',points[a]):
         pin.add(a)
 hits=Counter(key(v) for a,t,v in rel if addr('.text')<=v<addr('.rodata'))
-budget=20500
+combat=r'^\.text\._(battle_draw|battle_update|bullets_|bullet_|soul_|attack_run|board_|box_|draw_box|draw_soul|draw_mon|draw_hud|rnd_|abs_i|clamp_i)'
+budget=36500
+for a in sorted(starts,key=length.get):
+    if re.match(combat,points[a]) and a not in pin and length[a]<=budget-20500:
+        pin.add(a)
+        budget-=length[a]
+    if re.match(combat,points[a]): print('Fight',points[a],length[a],a in pin)
 for a in sorted(hits,key=lambda a: -(hits[a]+(300 if re.match(r'^\.text\._(blend|frame_row|rast_|index332|px_at|add$|shake_of|writer_|set_pixel|sprite_item|plat_|game_frame|play_ut|game_draw|menu_input|ut_|blk_|eadk_|lzma_|LzmaDec_DecodeReal2)',points[a]) else 0))/length[a]):
     if a not in pin and points[a].startswith('.text._') and length[a]<=budget:
         pin.add(a)
@@ -113,7 +119,7 @@ for a,t,v in rel:
         target=base+pos
     elif dest=='flash':
         target=(bank<<16)+pos
-        assert off<65536, (off,points[x])
+        assert off<16777216, (off,points[x])
         fix[num].append(off)
     elif v!=y or (bank==num and off and buf[off-1] in (0xcd,0xc3)):
         # Interior labels include switch jump-table entries.
@@ -126,7 +132,7 @@ for a,t,v in rel:
     buf[off:off+3]=word(target)
 print('Stubs',len(stubs),'fixups',list(map(len,fix)),flush=True)
 assert len(resident)<=window-base
-def table(seq):return u16(len(seq))+b''.join(map(u16,seq))
+def table(seq):return u16(len(seq))+b''.join(map(word,seq))
 chunks=[table(fix[0])]+[u16(len(c))+c+table(fix[i+1]) for i,c in enumerate(code)]+flash
 assert len(chunks)<=36
 m=resident_addr(symbols['_utmeta'])-base

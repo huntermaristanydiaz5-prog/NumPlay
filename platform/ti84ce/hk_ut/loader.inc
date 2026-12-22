@@ -14,8 +14,9 @@ static PIN void patch_page(uint8_t *dst,const uint8_t *p) {
     unsigned n=p[0]+256u*p[1];
     p+=2;
     while(n--) {
-        unsigned at=p[0]+256u*p[1];
-        p+=2;
+        unsigned at;
+        memcpy(&at,p,3);
+        p+=3;
         uint8_t *addr=dst+at;
         uint8_t *target=utvars[addr[2]]+(addr[0]+256u*addr[1]);
         memcpy(addr,&target,3);
