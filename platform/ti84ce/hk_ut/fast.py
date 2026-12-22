@@ -157,6 +157,29 @@ s=s.replace('if (f.bpp==8) { for', '''if(f.ncol==1) {
           while(left>=8){ memcpy(out,mono+8u*(*q++),8);out+=8;left-=8; }
           if(left) memcpy(out,mono+8u*(*q),left);
         } else if (f.bpp==8) { for''')
+# Match stable trailing commands even when the heart blinks or a bullet vanishes.
+s=s.replace('    int count=nitems>oldcount?nitems:oldcount;', '''    int na=nitems, nb=oldcount;
+    while(na && nb){
+      const Item *v=items+na-1;
+      if(memcmp(v,history+nb-1,sizeof(Item)) ||
+         (v->kind==I_TEXT && memcmp(pool+v->ref,oldpool+v->ref,v->sub)))break;
+      --na;--nb;
+    }
+    int count=na>nb?na:nb;''').replace('i<nitems?items+i:NULL, *b=i<oldcount?', 'i<na?items+i:NULL, *b=i<nb?')
+# Reproduce the exact background spans in UTD1 sprite 18 without decoding
+# the same run list for each band on every animation frame.
+s=s.replace('  if (!frame_get(it->ref, it->sub, &f)) return;', '''  if(first && it->ref==SPR_BATTLEBG && !it->flags && !it->color && it->alpha==255 &&
+      it->x0==0 && it->x1==320 && it->y0==0 && it->y1==240){
+    uint8_t c=rgb332(0x2589);
+    uint8_t *q=band;
+    for(int y=by0;y<by1 && y<=122;y++,q+=320){
+      if(y==4 || y==122) memset(q+8,c,304);
+      else if(y==63) memset(q+7,c,305);
+      else if(y>4) q[7]=q[57]=q[109]=q[158]=q[210]=q[261]=q[311]=c;
+    }
+    return;
+  }
+  if (!frame_get(it->ref, it->sub, &f)) return;''',1)
 path.write_text(s)
 
 # Use direct formation coordinates. A biased table reference can point
