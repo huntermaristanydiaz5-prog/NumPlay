@@ -62,9 +62,9 @@ for a in starts:
         pin.add(a)
 hits=Counter(key(v) for a,t,v in rel if addr('.text')<=v<addr('.rodata'))
 combat=r'^\.text\._(battle_draw|battle_update|bullets_|bullet_|soul_|attack_run|board_|box_|draw_box|draw_soul|draw_mon|draw_hud|rnd_|abs_i|clamp_i)'
-budget=37800
+budget=36500
 for a in sorted(starts,key=length.get):
-    if re.match(combat,points[a]) and a not in pin and length[a]<=budget-12000:
+    if re.match(combat,points[a]) and a not in pin and length[a]<=budget-20500:
         pin.add(a)
         budget-=length[a]
     if re.match(combat,points[a]): print('Fight',points[a],length[a],a in pin)
@@ -74,12 +74,14 @@ for a in sorted(hits,key=lambda a: -(hits[a]+(300 if re.match(r'^\.text\._(blend
         budget-=length[a]
 print('Hot',sum(length[a] for a in pin if points[a].startswith('.text')))
 
+last_attack=False
 for a in starts:
     name=points[a]
     raw=image[a-base:a-base+length[a]]
     if name.startswith('.text._') and a not in pin and not name.startswith('.text.__'):
         if len(raw)>limit: raise ValueError(name)
-        if len(code[-1])+len(raw)>limit: code.append(bytearray())
+        if code[-1] and (len(code[-1])+len(raw)>limit or name=='.text._attack_run' or last_attack): code.append(bytearray())
+        last_attack=name=='.text._attack_run'
         where[a]=('code',len(code),len(code[-1]))
         code[-1]+=raw
     elif name.startswith('.rodata.') and a not in pin:
