@@ -65,13 +65,13 @@ combat=r'^\.text\._(attack_draw|battle_draw|battle_update|bullets_|bullet_|soul_
 budget=35600
 walking=r'^\.text\._(world_update|world_draw|world_walkable|cell_walkable|player_free|player_move|step$|objs_update|touches|pl_walk_step|room_update|room_draw_|room_speed|room_ice|encounter_step|event_blocking|event_update|text_active|world_camera|obj_sprite|obj_at|boxes_meet|game_frame|game_draw|ut_row|room_at|flag_get|play_ut|pl_sliding|on_floor_obj|ut_read|ut_ptr)'
 for a in sorted(starts,key=length.get):
-    if re.match(walking,points[a]) and a not in pin and length[a]<=budget-27200:
+    if re.match(walking,points[a]) and a not in pin and length[a]<=budget-23600:
         pin.add(a)
         budget-=length[a]
     if re.match(walking,points[a]): print('Walk',points[a],length[a],a in pin)
 
 for a in sorted(starts,key=length.get):
-    if re.match(combat,points[a]) and a not in pin and length[a]<=budget-10600:
+    if re.match(combat,points[a]) and a not in pin and length[a]<=budget-6400:
         pin.add(a)
         budget-=length[a]
     if re.match(combat,points[a]): print('Fight',points[a],length[a],a in pin)
