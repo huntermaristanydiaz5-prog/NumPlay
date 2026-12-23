@@ -21,6 +21,7 @@ jobs:
         if: matrix.game == 'isaac'
         run: |
           export PATH="$HOME/toolchains/ti84ce/bin:$PATH"
+          # Small CE edition. Only alter files in this temporary checkout.
           python3 - <<'PY'
           """Apply the small CE edition only in a disposable build directory."""
           from pathlib import Path
