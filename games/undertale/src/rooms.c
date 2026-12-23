@@ -32,39 +32,39 @@ void room_setup(int room, int from) {
 
 /* each frame Frisk can walk: what a room watches (a rock on its switch, a cracked floor) */
 void room_update(void) {
-  ruins2_update();
-  snow1_update();
-  snow2_update();
-  wf1_update();
-  wf3_update();
-  ht1_update();
-  ht2_update();
-  ht3_update();
-  core_update();
+  if (g_room==ROOM_RUINS9) ruins2_update();
+  if (g_room==ROOM_BALLGAME) snow1_update();
+  if (g_room>=ROOM_SNOWDIN1 && g_room<ROOM_WF1) snow2_update();
+  if (world_room_info()->area==AREA_WATERFALL) wf1_update();
+  if (g_room>=ROOM_WF_LANTERN && g_room<=ROOM_HT_ENTRANCE) wf3_update();
+  if (world_room_info()->area==AREA_HOTLAND) ht1_update();
+  if (g_room>=ROOM_HT_HOTDOG && g_room<=ROOM_HT_COREVIEW2) ht2_update();
+  if (g_room==ROOM_HT_TILES) ht3_update();
+  if (world_room_info()->area==AREA_CORE) core_update();
 }
 
 /* what a room draws on its floor, under everything (world.c) */
 void room_draw_floor(void) {
-  ruins3_draw();
-  snow1_draw();
-  snow2_draw();
-  ht1_draw();
-  ht2_draw();
-  ht3_draw();
-  core_draw();
+  if (g_room==ROOM_TORHOUSE3) ruins3_draw();
+  if (g_room==ROOM_ELECMAZE) snow1_draw();
+  if (g_room>=ROOM_SNOWDIN1 && g_room<ROOM_WF1) snow2_draw();
+  if (world_room_info()->area==AREA_HOTLAND) ht1_draw();
+  if (g_room>=ROOM_HT_HOTDOG && g_room<=ROOM_HT_COREVIEW2) ht2_draw();
+  if (g_room==ROOM_HT_TILES) ht3_draw();
+  if (world_room_info()->area==AREA_CORE) core_draw();
 }
 
 /* what a room draws over everything (a clock) */
 void room_draw_top(void) {
-  ht2_draw_top();
-  ht3_draw_top();
+  if (g_room==ROOM_HT_NEWS) ht2_draw_top();
+  if (g_room==ROOM_HT_TILES) ht3_draw_top();
 }
 
 /* a pushed rock that may go where Frisk can't (a bridge seed into the water), and what happens once it has */
 bool room_rock_enters(Obj *o, int x, int y) { return wf_seed_enters(o, x, y); }
 void room_rock_moved(Obj *o) { wf_seed_moved(o); }
 
-int room_speed(int x, int y) { return ht3_speed(x, y); }
+int room_speed(int x, int y) { return g_room==ROOM_HT_LAIR ? ht3_speed(x, y) : 3; }
 
 bool room_ice(int x, int y) {
   const RoomInfo *ri = world_room_info();
@@ -103,6 +103,7 @@ void encounter_step(void) {
   for (unsigned i = 0; i < sizeof enc / sizeof enc[0]; i++)
     if (enc[i].room == g_room) e = &enc[i];
   /* Snowdin's and Waterfall's are snowmon.c's and wfmon.c's (who comes depends on what's happened) */
+  if (!e && g_room<ROOM_SNOWDIN1) return;
   int snow = e ? -1 : snow_encounter(g_room);
   if (!e && snow < 0) snow = wf_encounter(g_room);
   if (!e && snow < 0) return;
