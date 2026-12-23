@@ -190,6 +190,38 @@ s=s.replace('    int by1 = by0 + GFX_BAND;', '''    int start=by0>top?by0:top;
     int stop=by0+GFX_BAND<bottom?by0+GFX_BAND:bottom;
     int by1 = by0 + GFX_BAND;''')
 s=s.replace('memcpy((uint8_t *)lcd_Ram + by0*SCREEN_W, band, SCREEN_W*GFX_BAND);','memcpy((uint8_t *)lcd_Ram + start*SCREEN_W, band+(start-by0)*SCREEN_W, SCREEN_W*(stop-start));')
+# Limit compositing to damaged columns within each 16-line band.
+s=s.replace('  unsigned dirty=0;', '''  unsigned dirty=0;
+  int16_t left[16],right[16];
+  for(int j=0;j<16;j++){left[j]=SCREEN_W;right[j]=0;}''')
+s=s.replace('dirty=0xffff;top=0;bottom=SCREEN_H;', '''dirty=0xffff;top=0;bottom=SCREEN_H;
+    for(int j=0;j<16;j++){left[j]=0;right[j]=SCREEN_W;}''')
+s=s.replace('for(int j=lo/GFX_BAND;j*GFX_BAND<hi;++j)dirty|=1u<<j;', '''int l=a?a->x0:b->x0, r=a?a->x1:b->x1;
+      if(b && b->x0<l)l=b->x0;
+      if(b && b->x1>r)r=b->x1;
+      for(int j=lo/GFX_BAND;j*GFX_BAND<hi;++j){
+        dirty|=1u<<j;
+        if(l<left[j])left[j]=l;
+        if(r>right[j])right[j]=r;
+      }''')
+s=s.replace('    memset(band, 0, SCREEN_W * GFX_BAND);','''    int l=left[by0/GFX_BAND],r=right[by0/GFX_BAND];
+    if(r-l>224){l=0;r=SCREEN_W;}
+    if(r<=l)continue;
+    if(r-l==SCREEN_W) memset(band,0,SCREEN_W*GFX_BAND);
+    else for(int k=0;k<GFX_BAND;k++) memset(band+k*SCREEN_W+l,0,r-l);''')
+s=s.replace('if (it->y1 <= by0 || it->y0 >= by1) continue;', 'if (it->y1 <= by0 || it->y0 >= by1 || it->x1<=l || it->x0>=r) continue;')
+s=s.replace('case I_TILES: rast_tiles(it, by0, by1); break;', '''case I_TILES: {
+          Item clip=*it;
+          if(clip.x0<l)clip.x0=l;
+          if(clip.x1>r)clip.x1=r;
+          rast_tiles(&clip,by0,by1);
+          break;
+        }''')
+s=s.replace('    memcpy((uint8_t *)lcd_Ram + start*SCREEN_W,', '''    if(r-l!=SCREEN_W){
+      for(int y=start;y<stop;y++)
+        memcpy((uint8_t*)lcd_Ram+y*SCREEN_W+l,band+(y-by0)*SCREEN_W+l,r-l);
+    }else memcpy((uint8_t *)lcd_Ram + start*SCREEN_W,''')
+assert 'right[j]=r' in s and 'if(r-l!=SCREEN_W)' in s
 path.write_text(s)
 
 # Use direct formation coordinates. A biased table reference can point
