@@ -222,6 +222,56 @@ s=s.replace('    memcpy((uint8_t *)lcd_Ram + start*SCREEN_W,', '''    if(r-l!=SC
         memcpy((uint8_t*)lcd_Ram+y*SCREEN_W+l,band+(y-by0)*SCREEN_W+l,r-l);
     }else memcpy((uint8_t *)lcd_Ram + start*SCREEN_W,''')
 assert 'right[j]=r' in s and 'if(r-l!=SCREEN_W)' in s
+# When the entire tile plane pans, reuse the previous LCD image.
+# Refresh exposed strips and every foreground object's old and new coverage.
+s=s.replace('  unsigned dirty=0;', '''  int dx=0,dy=0;
+  if(grid && grid==oldgrid && nitems>0 && nitems<=150 && oldcount>0 &&
+     items[0].kind==I_TILES && history[0].kind==I_TILES &&
+     !items[0].x0 && !items[0].y0 && items[0].x1==320 && items[0].y1==240 &&
+     !history[0].x0 && !history[0].y0 && history[0].x1==320 && history[0].y1==240){
+    dx=items[0].x-history[0].x;dy=items[0].y-history[0].y;
+    if(dx<-12||dx>12||dy<-12||dy>12) dx=dy=0;
+  }
+  unsigned dirty=0;''')
+s=s.replace('    int na=nitems, nb=oldcount;', '''    if(dx||dy){
+      int delta=dy*320+dx;
+      uint8_t *lcd=(uint8_t*)lcd_Ram;
+      if(delta>0)memmove(lcd,lcd+delta,76800UL-delta);
+      else memmove(lcd-delta,lcd,76800UL+delta);
+      if(dx){
+        Item strip=items[0];
+        strip.x0=dx>0?320-dx:0;strip.x1=dx>0?320:-dx;
+        uint8_t *saved=band;
+        band=lcd;
+        for(int y=0;y<240;y++)memset(lcd+y*320+strip.x0,0,strip.x1-strip.x0);
+        rast_tiles(&strip,0,240);
+        band=saved;
+      }
+      for(int pass=0;pass<3;pass++){
+        int count=pass==0?oldcount:pass==1?nitems:(dy!=0);
+        for(int i=pass==2?0:1;i<count;i++){
+          const Item *it=pass==0?history+i:items+i;
+          int l=it->x0,r=it->x1,lo=it->y0,hi=it->y1;
+          if(!pass){l-=dx;r-=dx;lo-=dy;hi-=dy;}
+          if(pass==2){lo=dy>0?240-dy:0;hi=dy>0?240:-dy;}
+          if(l<0)l=0;
+          if(r>320)r=320;
+          if(lo<0)lo=0;
+          if(hi>240)hi=240;
+          if(l>=r||lo>=hi)continue;
+          if(lo<top)top=lo;
+          if(hi>bottom)bottom=hi;
+          for(int j=lo/GFX_BAND;j*GFX_BAND<hi;j++){
+            dirty|=1u<<j;
+            if(l<left[j])left[j]=l;
+            if(r>right[j])right[j]=r;
+          }
+        }
+      }
+    }
+    int na=(dx||dy)?0:nitems, nb=(dx||dy)?0:oldcount;''')
+s=s.replace('if(!dirty) return;', 'if(!dirty && !dx && !dy) return;')
+assert 'int delta=dy*320+dx' in s
 path.write_text(s)
 
 # Use direct formation coordinates. A biased table reference can point
