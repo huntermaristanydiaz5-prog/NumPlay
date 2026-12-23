@@ -62,16 +62,16 @@ for a in starts:
         pin.add(a)
 hits=Counter(key(v) for a,t,v in rel if addr('.text')<=v<addr('.rodata'))
 combat=r'^\.text\._(attack_draw|battle_draw|battle_update|bullets_|bullet_|soul_|attack_run|board_|box_|draw_box|draw_soul|draw_mon|draw_hud|rnd_|abs_i|clamp_i)'
-budget=36600
-walking=r'^\.text\._(world_update|world_draw|world_walkable|cell_walkable|player_free|player_move|step$|objs_update|touches|pl_walk_step|room_update|world_camera|obj_sprite|obj_at|boxes_meet|game_frame|game_draw|ut_row|room_at|flag_get|play_ut|pl_sliding|on_floor_obj|ut_read|ut_ptr)'
+budget=35600
+walking=r'^\.text\._(world_update|world_draw|world_walkable|cell_walkable|player_free|player_move|step$|objs_update|touches|pl_walk_step|room_update|room_draw_|room_speed|room_ice|encounter_step|event_blocking|event_update|text_active|world_camera|obj_sprite|obj_at|boxes_meet|game_frame|game_draw|ut_row|room_at|flag_get|play_ut|pl_sliding|on_floor_obj|ut_read|ut_ptr)'
 for a in sorted(starts,key=length.get):
-    if re.match(walking,points[a]) and a not in pin and length[a]<=budget-23500:
+    if re.match(walking,points[a]) and a not in pin and length[a]<=budget-27200:
         pin.add(a)
         budget-=length[a]
     if re.match(walking,points[a]): print('Walk',points[a],length[a],a in pin)
 
 for a in sorted(starts,key=length.get):
-    if re.match(combat,points[a]) and a not in pin and length[a]<=budget-14500:
+    if re.match(combat,points[a]) and a not in pin and length[a]<=budget-10600:
         pin.add(a)
         budget-=length[a]
     if re.match(combat,points[a]): print('Fight',points[a],length[a],a in pin)
@@ -81,12 +81,28 @@ for a in sorted(hits,key=lambda a: -(hits[a]+(300 if re.match(r'^\.text\._(blend
         budget-=length[a]
 print('Hot',sum(length[a] for a in pin if points[a].startswith('.text')))
 
+# Keep normal code transfers short. Never split a single function.
+# Choose the smallest target that stays within the loader's page table.
+def paged(a):
+    return points[a].startswith('.text._') and a not in pin and not points[a].startswith('.text.__')
+def page_count(sizes,cap):
+    count, used=1,0
+    for n in sizes:
+        if used and used+n>cap:
+            count+=1
+            used=0
+        used+=n
+    return count
+sizes=[length[a] for a in starts if paged(a)]
+static_pages=page_count([length[a] for a in starts if points[a].startswith('.rodata.') and a not in pin],60000)
+cap=next(c for c in range(9500,20001,500) if page_count(sizes,c)+static_pages+1<=36)
+print('Target code page',cap)
 for a in starts:
     name=points[a]
     raw=image[a-base:a-base+length[a]]
     if name.startswith('.text._') and a not in pin and not name.startswith('.text.__'):
         if len(raw)>limit: raise ValueError(name)
-        if len(code[-1])+len(raw)>limit: code.append(bytearray())
+        if code[-1] and len(code[-1])+len(raw)>cap: code.append(bytearray())
         where[a]=('code',len(code),len(code[-1]))
         code[-1]+=raw
     elif name.startswith('.rodata.') and a not in pin:
