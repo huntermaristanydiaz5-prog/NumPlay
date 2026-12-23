@@ -34,7 +34,7 @@ jobs:
               blocks=re.split(r'(?m)(?=^    case )',s[start:end])
               cases=''.join(b for b in blocks if any('case '+k+':' in b for k in keep.split()))
               p.write_text(s[:start]+cases+fallback+s[end+len('    default: break;'):])
-          simplify('bosses.c','bool boss_update(', 'MON_MONSTRO MON_LARRY MON_CHUB MON_MASK_OF_INFAMY MON_HEART_OF_INFAMY MON_MOM MON_MOM_HAND MON_MOM_FOOT MON_MOMS_HEART MON_SATAN MON_ISAAC', '''
+          simplify('bosses.c','bool boss_update(', 'MON_MONSTRO MON_LARRY MON_CHUB MON_MASK_OF_INFAMY MON_HEART_OF_INFAMY MON_MOM MON_MOM_HAND MON_MOM_FOOT', '''
               default:
                 glide(e,dx,dy,0.9f,0.08f,true);
                 if (--e->t<=0) {
@@ -42,7 +42,7 @@ jobs:
                   enemy_shots_ring(e->x,e->y-10,4+e->type%5,2.5f,rndf());
                 }
                 break;''')
-          simplify('monsters.c','void mon_update(', 'MV_CHASE MV_BLUE_FLY MV_HOST MV_GLOBIN MV_MOMS_HAND MV_GRIMACE MV_POKY MV_WALL MV_DEATHS_HEAD', '''
+          simplify('monsters.c','void mon_update(', 'MV_CHASE MV_BLUE_FLY MV_HOST MV_GLOBIN', '''
               default:
                 walk(e,dx,dy,s>0?s:0.6f,0.15f);
                 if (e->t<=0 && (m->moves%3)==0) {
@@ -50,6 +50,13 @@ jobs:
                   enemy_shot_at(e->x,e->y-8,3);
                 }
                 break;''')
+          p=root/'game.c'
+          s=p.read_text()
+          a=s.index('  /* his stats, as the game lists them */')
+          p.write_text(s[:a]+'}\n\n'+s[s.index('static void draw_stage(',a):])
+          p=root/'items.c'
+          s=p.read_text()
+          p.write_text(re.sub(r'(?m)^(  [{][0-9]+, "[^"]+", )"[^"]+"',r'\1""',s))
           PY
           python3 games/isaac/tools/ce_assets.py games/isaac/src/data.bin games/isaac/build/ti84ce/isaac/bin
       - name: Prepare FNAF 2 CE sources and archived resources
