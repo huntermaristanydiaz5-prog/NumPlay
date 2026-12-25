@@ -419,3 +419,20 @@ a=v.index('  if (bt.phase == P_DEATH) {')
 b=v.index('  if (bt.scripted)',a)
 v=v[:a]+v[b:]
 battle.write_text(v)
+
+# Skip incidental animation without advancing scripted characters or events.
+v=battle.read_text().replace('m->gone = true, m->dust = 1;', 'm->gone = true, m->dust = 0;')
+v=v.replace('bt.phase = P_STRIKE;\n  bt.t = 0;', 'bt.phase = P_STRIKE;\n  bt.t = 17;')
+v=v.replace('if (bt.t >= 60) {','if (bt.t >= 30) {').replace('if (bt.t >= 40) battle_end(BR_FLED);','if (bt.t >= 4) battle_end(BR_FLED);')
+a=v.index('  if (bt.phase == P_STRIKE && bt.t < 18')
+b=v.index('  draw_damage();',a)
+battle.write_text(v[:a]+v[b:])
+# Leave setup calls that clear state across areas intact.
+rooms=root/'rooms.c'
+v=rooms.read_text()
+for name,low,high in [('wf2','WF_DUMP','WF_TEMMIE'),('ht2','HT_HOTDOG','HT_COREVIEW2'),
+                      ('ht3','HT_L3','HT_CROSS3'),('res','RES_OUTSIDE','RES_ROOM'),
+                      ('core','CORE_APPROACH','CORE_HALL'),('nh','NH_TOWN','NH_WALL')]:
+    call=name+'_setup(room, from);'
+    v=v.replace('  '+call,f'  if(room>=ROOM_{low} && room<=ROOM_{high}) '+call)
+rooms.write_text(v)
