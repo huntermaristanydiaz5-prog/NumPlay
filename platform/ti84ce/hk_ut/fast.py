@@ -301,3 +301,121 @@ q=q.replace('i < MAX_BULLETS; i++) {','i < ut_bullet_end; i++) {')
 bul.write_text(q)
 q=mon.read_text().replace('i < MAX_BULLETS; i++) {','i < ut_bullet_end; i++) {')
 mon.write_text('extern int ut_bullet_end;\n'+q)
+
+# Only modify the temporary CE checkout. Replace LZMA assets with independently
+# decodable LZ4 blocks. Keep the existing block IDs, row tables and cache.
+root=path.parent
+tools=Path(__file__).parent
+packer=tools/'ut_pack.py'
+helper="""def quick_blocks(d):
+    import ctypes as ct, lzma, struct
+    lib=ct.CDLL('liblz4.so.1')
+    hc=lib.LZ4_compress_HC
+    hc.argtypes=[ct.c_char_p,ct.c_void_p,ct.c_int,ct.c_int,ct.c_int]
+    check=lib.LZ4_decompress_safe
+    check.argtypes=[ct.c_char_p,ct.c_void_p,ct.c_int,ct.c_int]
+    b,v=struct.unpack_from('<II',d,44)
+    count=unpack_from('<I',d,b)[0]
+    assert d[b+4]==0
+    result=bytearray(d[:b+12+8*count])
+    result[b+4:b+8]=b'LZ4C'
+    for i in range(count):
+        field=b+12+8*i
+        off,size=unpack_from('<II',d,field)
+        end=b+unpack_from('<I',d,field+8)[0] if i+1<count else v
+        assert 0<size<=61440
+        dec=lzma.LZMADecompressor(format=lzma.FORMAT_RAW,filters=[dict(id=lzma.FILTER_LZMA1,dict_size=65536,lc=0,lp=0,pb=0)])
+        raw=dec.decompress(d[b+off:end],max_length=size)
+        assert len(raw)==size
+        encoded=ct.create_string_buffer(size+512)
+        n=hc(raw,encoded,size,len(encoded),12)
+        assert 0<n<=60000
+        blob=encoded.raw[:n]
+        test=ct.create_string_buffer(size)
+        assert check(blob,test,n,size)==size and test.raw==raw
+        pack_into('<I',result,field,len(result)-b)
+        result.extend(blob)
+    pack_into('<I',result,48,len(result))
+    result.extend(d[v:])
+    print('Verified LZ4 roundtrip',count,'blocks. Extra archive bytes:',len(result)-len(d))
+    return bytes(result)
+
+"""
+packer.write_text(packer.read_text().replace('def build(src,out):',helper+'def build(src,out):').replace('d=compact(d)','d=quick_blocks(compact(d))'))
+decode="""static bool expand_fast(uint8_t *out,unsigned size,const uint8_t *p,unsigned bytes) {
+  if(!p)return false;
+  const uint8_t *end=p+bytes;
+  uint8_t *start=out,*stop=out+size;
+  while(p<end){
+    unsigned token=*p++,lit=token>>4,match=4+(token&15);
+    if(lit==15){
+      unsigned a;
+      do {if(p>=end)return false;a=*p++;lit+=a;}while(a==255);
+    }
+    if(lit>(unsigned)(end-p)||lit>(unsigned)(stop-out))return false;
+    if(lit){memcpy(out,p,lit);out+=lit;p+=lit;}
+    if(p==end)return out==stop;
+    if(end-p<2)return false;
+    unsigned back=p[0]+256u*p[1];p+=2;
+    if(!back||back>(unsigned)(out-start))return false;
+    if(match==19){
+      unsigned a;
+      do {if(p>=end)return false;a=*p++;match+=a;}while(a==255);
+    }
+    if(match>(unsigned)(stop-out))return false;
+    if(back==1)memset(out,out[-1],match);
+    else if(back>=match)memcpy(out,out-back,match);
+    else {
+      uint8_t *q=out;
+      unsigned left=match;
+      while(left){
+        unsigned n=left<back?left:back;
+        memcpy(q,q-back,n);q+=n;left-=n;back+=n;
+      }
+    }
+    out+=match;
+  }
+  return false;
+}
+
+"""
+blk=root/'blk.c'
+v=blk.read_text()
+v=v[:v.index('/* the decoder')] + decode + v[v.index('static void init('):]
+v=v[:v.index('  SizeT out')] + '''  if(!expand_fast(arena+b->off,size,record_at(SEC_BLOCKS,off),next-off)){
+''' + v[v.index('    drop(k);',v.index('  SizeT out')):]
+blk.write_text(v)
+res=root/'res.c'
+res.write_text(res.read_text().replace('rd32(ut_bin+4)==11;', 'rd32(ut_bin+4)==11 && !memcmp(section(SEC_BLOCKS)+4,"LZ4C",4);'))
+
+# Instant pages. Preserve expression marks, choice handling, and automatic
+# continuation. Hold timed lines briefly unless the player advances.
+txt=root/'text.c'
+v=txt.read_text()
+a=v.index('  if (!w->done) {',v.index('bool writer_update'))
+b=v.index('  if (w->choices)',a)
+v=v[:a]+'''  if (!w->done) {
+    show_all(w);
+    w->pause = w->auto_close ? 18 : 0;
+    return true;
+  }
+  if (w->pause && !(pressed & (K_Z|K_X))) { w->pause--; return true; }
+''' +v[b:]
+v=v.replace('int fr = writer_talking(&box) ? (box.shown / 2) & 1 : 0;', 'int fr = 0;')
+txt.write_text(v)
+world=root/'world.c'
+v=world.read_text().replace('#define FADE_FRAMES 4','#define FADE_FRAMES 1').replace('fade.hold = hold;', 'fade.hold = hold>0 ? 1 : 0;')
+world.write_text(v)
+game=root/'game.c'
+v=game.read_text().replace('      world_draw();','      if(g_fade==255) break;\n      world_draw();')
+game.write_text(v)
+menu=root/'menu.c'
+v=menu.read_text().replace('st = S_GAMEOVER, t = 0;', 'st = S_GAMEOVER, t = 45;')
+v=v.replace('gfx_sprite(SPR_GAMEOVERBG, 0, 0, 0, 0, (uint8_t)min_i(255, t * 6));','gfx_text(FONT_MAIN, 115, 75, "GAME OVER", C_WHITE, 255);')
+menu.write_text(v)
+v=battle.read_text().replace('bt.phase = P_DEATH, bt.t = 0;', 'battle_end(BR_DIED);')
+v=v.replace('if (bt.t >= 70) battle_end(BR_DIED);','battle_end(BR_DIED);')
+a=v.index('  if (bt.phase == P_DEATH) {')
+b=v.index('  if (bt.scripted)',a)
+v=v[:a]+v[b:]
+battle.write_text(v)
