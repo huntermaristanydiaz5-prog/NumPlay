@@ -436,3 +436,31 @@ for name,low,high in [('wf2','WF_DUMP','WF_TEMMIE'),('ht2','HT_HOTDOG','HT_COREV
     call=name+'_setup(room, from);'
     v=v.replace('  '+call,f'  if(room>=ROOM_{low} && room<=ROOM_{high}) '+call)
 rooms.write_text(v)
+
+# The one-switch caves start just 30 pixels above the landing point.
+# Avoid spawning outside their collision grids and searching for a floor.
+pit=root/'ruins2.c'
+v=pit.read_text()
+a=v.index('  pl.hidden = true;',v.index('static int ev_fall(Ev *c) {'))
+b=v.index('  EV_END;',a)
+v=v[:a]+'''  if (g_room == ROOM_RUINS16) {
+    FADE_TO(c->v[0], c->v[1], c->v[2], DIR_DOWN);
+    pl.hidden = false;
+  } else {
+'''+v[a:b]+'''  }
+'''+v[b:]
+pit.write_text(v)
+
+# Read bounds only when crossing a room edge. A full room_info call also
+# resolves multiple archive pointers that the bounds test doesn't need.
+v=world.read_text()
+a=v.index('  for (int r = 0; r < NUM_ROOMS;',v.index('static int room_at('))
+b=v.index('  return -1;',a)
+v=v[:a]+'''  const uint8_t *p = section(SEC_ROOMS)+4;
+  for (int r=0;r<NUM_ROOMS;r++,p+=32) {
+    if(p[28]!=room.area) continue;
+    int dx=x-rds16(p),dy=y-rds16(p+2);
+    if(dx>=0 && dy>=0 && dx<rds16(p+4) && dy<rds16(p+6)) return r;
+  }
+'''+v[b:]
+world.write_text(v)
