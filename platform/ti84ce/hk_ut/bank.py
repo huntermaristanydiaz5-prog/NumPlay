@@ -62,16 +62,16 @@ for a in starts:
         pin.add(a)
 hits=Counter(key(v) for a,t,v in rel if addr('.text')<=v<addr('.rodata'))
 combat=r'^\.text\._(attack_draw|battle_draw|battle_update|bullets_|bullet_|soul_|attack_run|board_|box_|draw_box|draw_soul|draw_mon|draw_hud|rnd_|abs_i|clamp_i)'
-budget=33700
+budget=39100
 walking=r'^\.text\._(world_update|world_draw|world_walkable|cell_walkable|player_free|player_move|step$|objs_update|touches|pl_walk_step|room_update|room_draw_|room_speed|room_ice|encounter_step|event_blocking|event_update|text_active|world_camera|obj_sprite|obj_at|boxes_meet|game_frame|game_draw|ut_row|room_at|flag_get|play_ut|pl_sliding|on_floor_obj|ut_read|ut_ptr)'
 for a in sorted(starts,key=length.get):
-    if re.match(walking,points[a]) and a not in pin and length[a]<=budget-25400:
+    if re.match(walking,points[a]) and a not in pin and length[a]<=budget-26900:
         pin.add(a)
         budget-=length[a]
     if re.match(walking,points[a]): print('Walk',points[a],length[a],a in pin)
 
 for a in sorted(starts,key=length.get):
-    if re.match(combat,points[a]) and a not in pin and length[a]<=budget-8800:
+    if re.match(combat,points[a]) and a not in pin and length[a]<=budget-10300:
         pin.add(a)
         budget-=length[a]
     if re.match(combat,points[a]): print('Fight',points[a],length[a],a in pin)
@@ -96,7 +96,11 @@ def page_count(sizes,cap):
 sizes=[length[a] for a in starts if paged(a)]
 static_pages=page_count([length[a] for a in starts if points[a].startswith('.rodata.') and a not in pin],60000)
 cap=next(c for c in range(9500,20001,500) if page_count(sizes,c)+static_pages+1<=36)
-print('Target code page',cap)
+# The build no longer swaps in a 20K LZMA decoder.
+# Allocate only the biggest window a packed code bank can need.
+limit=max(cap,max(sizes))
+assert limit<=20000
+print('Target code page',cap,'window',limit)
 for a in starts:
     name=points[a]
     raw=image[a-base:a-base+length[a]]
