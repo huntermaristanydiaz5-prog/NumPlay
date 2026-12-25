@@ -27,24 +27,24 @@ jobs:
           if [ "${{ matrix.renderer }}" = rooms ]; then
             sed -i '/^  config_load();/a\  game_new("BENCH"); return;' games/undertale/src/game.c
             python3 - <<'PY'
-            from pathlib import Path
-            src=Path("games/undertale/src/game.c")
-            start="void game_frame(uint32_t keys) {"
-            src.write_text(src.read_text().replace(start,start+"""
-              static unsigned tick;
-              unsigned i=tick/48, step=tick%48;
-              tick++;
-              if (!i && !step) world_enter(ROOM_RUINS16,8200,4546,DIR_DOWN);
-              if(i<6 && step==10 && g_room==ROOM_RUINS16) {
-                pl.x=8340+120*(i%3); pl.y=4560+120*(i/3);
-              }
-              if(i<6 && step==33 && g_room==ROOM_RUINS16A+(int)i){
-                pl.x=(i%3==0?8260:i%3==1?8500:8640);
-                pl.y=4929+120*(i/3);
-              }
-              if(tick==290 && g_room==ROOM_RUINS16) text_open(0,"* Back upstairs.");
-            """))
-            PY
+          from pathlib import Path
+          src=Path("games/undertale/src/game.c")
+          start="void game_frame(uint32_t keys) {"
+          src.write_text(src.read_text().replace(start,start+"""
+            static unsigned tick;
+            unsigned i=tick/48, step=tick%48;
+            tick++;
+            if (!i && !step) world_enter(ROOM_RUINS16,8200,4546,DIR_DOWN);
+            if(i<6 && step==10 && g_room==ROOM_RUINS16) {
+              pl.x=8340+120*(i%3); pl.y=4560+120*(i/3);
+            }
+            if(i<6 && step==33 && g_room==ROOM_RUINS16A+(int)i){
+              pl.x=(i%3==0?8260:i%3==1?8500:8640);
+              pl.y=4929+120*(i/3);
+            }
+            if(tick==290 && g_room==ROOM_RUINS16) text_open(0,"* Back upstairs.");
+          """))
+          PY
           elif [ "${{ matrix.renderer }}" = battle ]; then
             sed -i '/^  config_load();/a\  extern void ut_bench_start(void); game_new("BENCH"); ut_bench_start(); return;' games/undertale/src/game.c
             echo 'void ut_bench_start(void) { battle_start(FORM_FROGGIT); begin_attack(); }' >> games/undertale/src/battle.c
