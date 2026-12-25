@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         game: [undertale]
-        renderer: [battle, fast]
+        renderer: [battle, fast, rooms]
     steps:
       - uses: actions/checkout@v4
       - run: python3 platform/ti84ce/hk_ut/verify.py games/${{ matrix.game }}/src/data.bin
@@ -24,7 +24,10 @@ jobs:
           python3 -m pip install pyelftools
           python3 platform/ti84ce/hk_ut/prepare.py
           python3 platform/ti84ce/hk_ut/fast.py
-          if [ "${{ matrix.renderer }}" != fast ]; then
+          if [ "${{ matrix.renderer }}" = rooms ]; then
+            sed -i '/^  config_load();/a\  game_new("BENCH"); return;' games/undertale/src/game.c
+            sed -i '/^void game_frame(uint32_t keys) {/a\  static unsigned tick; ++tick; if(tick==25) world_fade_to(ROOM_RUINS1,505,5430,DIR_DOWN); if(tick==65) world_fade_to(ROOM_RUINS9,5660,4690,DIR_DOWN); if(tick==105) world_fade_to(ROOM_SNOWDIN1,130,340,DIR_DOWN); if(tick==145) world_fade_to(ROOM_WF1,150,1430,DIR_DOWN); if(tick==185) text_open(0,"* Room test complete.|* Second page."); if(tick==240) menu_gameover_open();' games/undertale/src/game.c
+          elif [ "${{ matrix.renderer }}" = battle ]; then
             sed -i '/^  config_load();/a\  extern void ut_bench_start(void); game_new("BENCH"); ut_bench_start(); return;' games/undertale/src/game.c
             echo 'void ut_bench_start(void) { battle_start(FORM_FROGGIT); begin_attack(); }' >> games/undertale/src/battle.c
           fi
@@ -48,7 +51,10 @@ jobs:
           make -C tools/ce_emu "$HOME/Documents/Assets/toolchains/ce-src/cemu/.ce_emu_d7679d04c44741359b1f3a0444ff4eea99c34369"
           make -s -j4 -C tools/ce_emu
           bin=games/undertale/build/ti84ce/undertale/bin
-          if [ "${{ matrix.renderer }}" != fast ]; then
+          if [ "${{ matrix.renderer }}" = rooms ]; then
+            python3 tools/ce_emu.py "$bin/UNDERTAL.8xp" "$bin"/*.8xv --keys "12000-12300:2nd" --ms 20000 --frame "$(cat "$bin/../frame.addr")" --frame-log frames.txt --shots "$(seq -s, 500 500 20000)" --out shots
+            exit 0
+          elif [ "${{ matrix.renderer }}" = battle ]; then
             python3 tools/ce_emu.py "$bin/UNDERTAL.8xp" "$bin"/*.8xv --keys "4500-6000:left,7000-8500:right,10000-11000:up" --ms 15000 --frame "$(cat "$bin/../frame.addr")" --frames-from 4000 --frame-log frames.txt --shots 3000,4000,4500,5000,5500,6000,6500,7000,7500,8000,8500,9000,9500,10000,10500,11000,12000,13000,14000 --out shots
             head frames.txt
             tail frames.txt
